@@ -1,5 +1,6 @@
 package com.inkcore.application.station.usecase;
 
+import com.inkcore.application.productionorder.usecase.PaperRemnantStatusSync;
 import com.inkcore.application.productionorder.usecase.ProductionOrderCostingCoordinator;
 import com.inkcore.application.station.StationIntervalService;
 import com.inkcore.application.station.StationOrderProgressService;
@@ -34,6 +35,7 @@ public class RegisterStationEventUseCase {
     private final StationValidationService validationService;
     private final UserRepositoryPort userRepository;
     private final ProductionOrderCostingCoordinator costing;
+    private final PaperRemnantStatusSync remnantStatusSync;
 
     public RegisterStationEventUseCase(
             StationSupport support,
@@ -42,7 +44,8 @@ public class RegisterStationEventUseCase {
             StationProgressService progressService,
             StationOrderProgressService orderProgressService,
             UserRepositoryPort userRepository,
-            ProductionOrderCostingCoordinator costing
+            ProductionOrderCostingCoordinator costing,
+            PaperRemnantStatusSync remnantStatusSync
     ) {
         this.support = support;
         this.eventRepository = eventRepository;
@@ -52,6 +55,7 @@ public class RegisterStationEventUseCase {
         this.validationService = new StationValidationService();
         this.userRepository = userRepository;
         this.costing = costing;
+        this.remnantStatusSync = remnantStatusSync;
     }
 
     @Transactional
@@ -161,6 +165,9 @@ public class RegisterStationEventUseCase {
                         command.machineId(),
                         command.wasteReason()
                 );
+            }
+            if (phase == StationPhase.CORTE_PAPEL) {
+                remnantStatusSync.syncFromCuttingStage(order, now);
             }
             // No auto-pasar a Finalizada al completar cupos: lo decide el administrador
             // (cambio de estado o admin-close-stages / complete-if-ready).

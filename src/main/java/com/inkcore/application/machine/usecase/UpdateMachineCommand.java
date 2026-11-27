@@ -15,6 +15,12 @@ public record UpdateMachineCommand(
         BigDecimal energyCostPerHour,
         BigDecimal productiveHoursPerYear,
         Integer setupMinutes,
+        Integer inkZones,
+        BigDecimal usableWidthMm,
+        BigDecimal maxSheetWidthMm,
+        BigDecimal maxSheetHeightMm,
+        BigDecimal minSheetWidthMm,
+        BigDecimal minSheetHeightMm,
         Boolean preferred,
         boolean state
 ) {

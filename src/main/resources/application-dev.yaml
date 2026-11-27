@@ -1,5 +1,5 @@
 # Desarrollo local (app en IDE)
-# - Postgres: instalado en el equipo (default :5432) o Docker (DB_URL con :15432)
+# - Postgres local: host :5432. Override DB_URL si usas Compose (localhost:15432).
 # - App runtime: indicolors_app | Flyway: indicolors_owner (o FLYWAY_MIGRATION_*)
 # - Grants DML: ScriptBD/Script_Crear_BD (no hace falta script aparte)
 # - Hot restart: spring-boot-devtools (recompilar → reinicio automático del contexto)

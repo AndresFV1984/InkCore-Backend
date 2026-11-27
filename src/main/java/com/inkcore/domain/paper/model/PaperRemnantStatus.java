@@ -1,14 +1,18 @@
 package com.inkcore.domain.paper.model;
 
+import com.inkcore.domain.productionorder.model.OutsourcedFulfillmentStatus;
 import com.inkcore.domain.productionorder.model.ProductionOrderStatus;
+import com.inkcore.domain.station.model.StationProcessStatus;
 
 import java.util.Locale;
 
 /**
  * Estado de un remanente de papel.
  * <p>
- * Alineado con {@link ProductionOrderStatus} de la OP origen, salvo
- * {@link ProductionOrderStatus#COMPLETED} → {@link #AVAILABLE} (Disponible).
+ * Se alinea con la etapa de <strong>corte de papel</strong> en Estación
+ * (pendiente / en proceso / terminado → {@link #PENDING} / {@link #IN_PROGRESS_CUTTING} /
+ * {@link #AVAILABLE}). Si el corte está tercerizado, solo {@link #IN_PROGRESS}
+ * (enviado al proveedor) y {@link #AVAILABLE} (Finalizado proveedor).
  * {@link #INACTIVE} es solo para baja manual del administrador.
  */
 public enum PaperRemnantStatus {
@@ -22,7 +26,7 @@ public enum PaperRemnantStatus {
     IN_PROGRESS_PRINTING,
     IN_PROGRESS_FINISHED_PRODUCTS,
     IN_PROGRESS_FINISHING,
-    /** Equivalente a OP Finalizada: listo para reutilizar en otras órdenes. */
+    /** Corte terminado (planta) o Finalizado proveedor (tercerizado): reutilizable. */
     AVAILABLE,
     ANULADA,
     /** Baja manual (antes {@code state=false}); no usable en corte. */
@@ -69,6 +73,8 @@ public enum PaperRemnantStatus {
     /**
      * Mapea el estado de la OP origen al del remanente.
      * Finalizada ({@code COMPLETED}) → {@link #AVAILABLE}.
+     * Preferir {@link #fromStationCuttingStatus} / {@link #fromOutsourcedCuttingFulfillment}
+     * cuando se conoce el avance de corte.
      */
     public static PaperRemnantStatus fromProductionOrderStatus(ProductionOrderStatus orderStatus) {
         if (orderStatus == null) {
@@ -85,6 +91,34 @@ public enum PaperRemnantStatus {
             return AVAILABLE;
         }
         return fromProductionOrderStatus(ProductionOrderStatus.fromWire(orderStatusWire));
+    }
+
+    /**
+     * Corte tercerizado: enviado al proveedor → {@link #IN_PROGRESS};
+     * Finalizado proveedor → {@link #AVAILABLE}; aún no enviado → {@link #PENDING}.
+     */
+    public static PaperRemnantStatus fromOutsourcedCuttingFulfillment(OutsourcedFulfillmentStatus status) {
+        if (status == null || status == OutsourcedFulfillmentStatus.PENDING) {
+            return PENDING;
+        }
+        if (status == OutsourcedFulfillmentStatus.COMPLETED) {
+            return AVAILABLE;
+        }
+        // DISPATCHED | IN_PROGRESS (enviado / en proceso en proveedor)
+        return IN_PROGRESS;
+    }
+
+    /**
+     * Columna Kanban de corte en Estación (planta).
+     */
+    public static PaperRemnantStatus fromStationCuttingStatus(StationProcessStatus status) {
+        if (status == null || status == StationProcessStatus.PENDIENTE) {
+            return PENDING;
+        }
+        if (status == StationProcessStatus.TERMINADO) {
+            return AVAILABLE;
+        }
+        return IN_PROGRESS_CUTTING;
     }
 
     public static PaperRemnantStatus fromLegacyState(Boolean state) {

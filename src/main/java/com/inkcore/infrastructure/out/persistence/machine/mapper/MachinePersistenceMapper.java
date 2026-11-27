@@ -2,6 +2,7 @@ package com.inkcore.infrastructure.out.persistence.machine.mapper;
 
 import com.inkcore.domain.machine.model.Machine;
 import com.inkcore.domain.machine.model.MachineType;
+import com.inkcore.domain.machine.model.PrintSheetLimits;
 import com.inkcore.infrastructure.out.persistence.machine.entity.MachineEntity;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +29,13 @@ public class MachinePersistenceMapper {
         entity.setEnergyCostPerHour(machine.getEnergyCostPerHour());
         entity.setProductiveHoursPerYear(machine.getProductiveHoursPerYear());
         entity.setSetupMinutes(machine.getSetupMinutes());
+        entity.setInkZones(machine.getInkZones());
+        entity.setUsableWidthMm(machine.getUsableWidthMm());
+        PrintSheetLimits limits = machine.getPrintSheetLimits();
+        entity.setMaxSheetWidthMm(limits.maxWidthMm());
+        entity.setMaxSheetHeightMm(limits.maxHeightMm());
+        entity.setMinSheetWidthMm(limits.minWidthMm());
+        entity.setMinSheetHeightMm(limits.minHeightMm());
         entity.setPreferred(machine.isPreferred());
         entity.setState(machine.isState());
         entity.setCreationDate(machine.getCreationDate());
@@ -50,6 +58,11 @@ public class MachinePersistenceMapper {
                 entity.getProductiveHoursPerYear(),
                 entity.getCostPerHour(),
                 entity.getSetupMinutes(),
+                entity.getInkZones(),
+                entity.getUsableWidthMm(),
+                new PrintSheetLimits(
+                        entity.getMaxSheetWidthMm(), entity.getMaxSheetHeightMm(),
+                        entity.getMinSheetWidthMm(), entity.getMinSheetHeightMm()),
                 entity.isPreferred(),
                 entity.isState(),
                 entity.getCreationDate(),

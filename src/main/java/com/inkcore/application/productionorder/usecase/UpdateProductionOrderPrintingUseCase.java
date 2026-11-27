@@ -33,6 +33,7 @@ public class UpdateProductionOrderPrintingUseCase {
     private final ProductionOrderSupport support;
     private final ProductionOrderOperatorsApplier operatorsApplier;
     private final OutsourcedStagesApplier outsourcedStagesApplier;
+    private final OutsourcedItemUsagesApplier outsourcedItemUsagesApplier;
     private final ThousandRateRepositoryPort thousandRateRepository;
     private final InkEstimateAssetRelocationService inkEstimateAssetRelocation;
     private final ProductionOrderCostingCoordinator costing;
@@ -41,6 +42,7 @@ public class UpdateProductionOrderPrintingUseCase {
             ProductionOrderSupport support,
             ProductionOrderOperatorsApplier operatorsApplier,
             OutsourcedStagesApplier outsourcedStagesApplier,
+            OutsourcedItemUsagesApplier outsourcedItemUsagesApplier,
             ThousandRateRepositoryPort thousandRateRepository,
             InkEstimateAssetRelocationService inkEstimateAssetRelocation,
             ProductionOrderCostingCoordinator costing
@@ -48,6 +50,7 @@ public class UpdateProductionOrderPrintingUseCase {
         this.support = support;
         this.operatorsApplier = operatorsApplier;
         this.outsourcedStagesApplier = outsourcedStagesApplier;
+        this.outsourcedItemUsagesApplier = outsourcedItemUsagesApplier;
         this.thousandRateRepository = thousandRateRepository;
         this.inkEstimateAssetRelocation = inkEstimateAssetRelocation;
         this.costing = costing;
@@ -83,6 +86,11 @@ public class UpdateProductionOrderPrintingUseCase {
         order.setUpdatedAt(support.now());
         order.setUpdatedBy(userId);
         ProductionOrder saved = support.repository().save(order);
+        outsourcedItemUsagesApplier.applyPhase(
+                saved,
+                ProductionOrderCostingCoordinator.PHASE_PRINTING,
+                command.outsourcedItemUsages()
+        );
         return costing.afterPrinting(
                 saved,
                 command.machineUsages(),
@@ -218,8 +226,30 @@ public class UpdateProductionOrderPrintingUseCase {
             entry.setClientSuppliesPantoneInk(input.clientSuppliesPantoneInk());
             entry.setPantoneInkChargePrice(input.pantoneInkChargePrice());
 
-            applyThousandRate(companyId, entry, true, input.basicThousandRateId(), plate.getGoodSizes());
-            applyThousandRate(companyId, entry, false, input.pantoneThousandRateId(), plate.getGoodSizes());
+            applyThousandRate(
+                    companyId,
+                    entry,
+                    true,
+                    input.basicThousandRateId(),
+                    plate.getGoodSizes(),
+                    input.basicRatePrice(),
+                    input.basicRateGripperFlipPrice(),
+                    input.basicRateSquareFlipPrice(),
+                    input.basicCalculatedThousands(),
+                    input.basicPrintingPrice()
+            );
+            applyThousandRate(
+                    companyId,
+                    entry,
+                    false,
+                    input.pantoneThousandRateId(),
+                    plate.getGoodSizes(),
+                    input.pantoneRatePrice(),
+                    input.pantoneRateGripperFlipPrice(),
+                    input.pantoneRateSquareFlipPrice(),
+                    input.pantoneCalculatedThousands(),
+                    input.pantonePrintingPrice()
+            );
             entries.add(entry);
         }
         return entries;
@@ -230,9 +260,62 @@ public class UpdateProductionOrderPrintingUseCase {
             PrintEntry entry,
             boolean basic,
             String rateId,
-            Integer goodSizes
+            Integer goodSizes,
+            BigDecimal overridePrice,
+            BigDecimal overrideGripperFlipPrice,
+            BigDecimal overrideSquareFlipPrice,
+            BigDecimal overrideCalculatedThousands,
+            BigDecimal overridePrintingPrice
     ) {
         if (rateId == null || rateId.isBlank()) {
+            boolean hasManualPrice = isNonNegative(overridePrice)
+                    || isNonNegative(overrideGripperFlipPrice)
+                    || isNonNegative(overrideSquareFlipPrice)
+                    || isNonNegative(overridePrintingPrice);
+            if (!hasManualPrice) {
+                return;
+            }
+            BigDecimal thousands = isNonNegative(overrideCalculatedThousands)
+                    ? overrideCalculatedThousands.setScale(2, java.math.RoundingMode.HALF_UP)
+                    : calculateManualThousands(goodSizes);
+            BigDecimal effectivePrice = isNonNegative(overridePrice) ? overridePrice : BigDecimal.ZERO;
+            BigDecimal effectiveGripper = isNonNegative(overrideGripperFlipPrice) ? overrideGripperFlipPrice : null;
+            BigDecimal effectiveSquare = isNonNegative(overrideSquareFlipPrice) ? overrideSquareFlipPrice : null;
+            if (basic) {
+                entry.setBasicThousandRateId(null);
+                entry.setBasicRateName(null);
+                entry.setBasicRatePrice(effectivePrice);
+                entry.setBasicRateGripperFlipPrice(effectiveGripper);
+                entry.setBasicRateSquareFlipPrice(effectiveSquare);
+                entry.setBasicCalculatedThousands(thousands);
+                BigDecimal flipPrice = ProductionOrderCalculator.resolveFlipPrice(
+                        entry.getBasicFlipType(),
+                        effectivePrice,
+                        effectiveGripper,
+                        effectiveSquare
+                );
+                BigDecimal printingPrice = isNonNegative(overridePrintingPrice)
+                        ? ProductionOrderCalculator.money(overridePrintingPrice)
+                        : ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice);
+                entry.setBasicPrintingPrice(printingPrice);
+            } else {
+                entry.setPantoneThousandRateId(null);
+                entry.setPantoneRateName(null);
+                entry.setPantoneRatePrice(effectivePrice);
+                entry.setPantoneRateGripperFlipPrice(effectiveGripper);
+                entry.setPantoneRateSquareFlipPrice(effectiveSquare);
+                entry.setPantoneCalculatedThousands(thousands);
+                BigDecimal flipPrice = ProductionOrderCalculator.resolveFlipPrice(
+                        entry.getPantoneFlipType(),
+                        effectivePrice,
+                        effectiveGripper,
+                        effectiveSquare
+                );
+                BigDecimal printingPrice = isNonNegative(overridePrintingPrice)
+                        ? ProductionOrderCalculator.money(overridePrintingPrice)
+                        : ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice);
+                entry.setPantonePrintingPrice(printingPrice);
+            }
             return;
         }
         ThousandRate rate = thousandRateRepository.findById(rateId)
@@ -241,36 +324,63 @@ public class UpdateProductionOrderPrintingUseCase {
         if (!companyId.equals(rate.getCompanyId())) {
             throw new ResourceNotFoundException("THOUSAND_RATE_NOT_FOUND", "Tarifa por millar no encontrada");
         }
-        BigDecimal thousands = ProductionOrderCalculator.calculateThousands(goodSizes, rate);
+        BigDecimal thousands = isNonNegative(overrideCalculatedThousands)
+                ? overrideCalculatedThousands.setScale(2, java.math.RoundingMode.HALF_UP)
+                : ProductionOrderCalculator.calculateThousands(goodSizes, rate);
+        BigDecimal effectivePrice = isNonNegative(overridePrice) ? overridePrice : rate.getPrice();
+        BigDecimal effectiveGripper = isNonNegative(overrideGripperFlipPrice)
+                ? overrideGripperFlipPrice
+                : rate.getGripperFlipPrice();
+        BigDecimal effectiveSquare = isNonNegative(overrideSquareFlipPrice)
+                ? overrideSquareFlipPrice
+                : rate.getSquareFlipPrice();
         if (basic) {
             entry.setBasicThousandRateId(rate.getThousandRateId());
             entry.setBasicRateName(rate.getName());
-            entry.setBasicRatePrice(rate.getPrice());
-            entry.setBasicRateGripperFlipPrice(rate.getGripperFlipPrice());
-            entry.setBasicRateSquareFlipPrice(rate.getSquareFlipPrice());
+            entry.setBasicRatePrice(effectivePrice);
+            entry.setBasicRateGripperFlipPrice(effectiveGripper);
+            entry.setBasicRateSquareFlipPrice(effectiveSquare);
             entry.setBasicCalculatedThousands(thousands);
             BigDecimal flipPrice = ProductionOrderCalculator.resolveFlipPrice(
                     entry.getBasicFlipType(),
-                    rate.getPrice(),
-                    rate.getGripperFlipPrice(),
-                    rate.getSquareFlipPrice()
+                    effectivePrice,
+                    effectiveGripper,
+                    effectiveSquare
             );
-            entry.setBasicPrintingPrice(ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice));
+            BigDecimal printingPrice = isNonNegative(overridePrintingPrice)
+                    ? ProductionOrderCalculator.money(overridePrintingPrice)
+                    : ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice);
+            entry.setBasicPrintingPrice(printingPrice);
         } else {
             entry.setPantoneThousandRateId(rate.getThousandRateId());
             entry.setPantoneRateName(rate.getName());
-            entry.setPantoneRatePrice(rate.getPrice());
-            entry.setPantoneRateGripperFlipPrice(rate.getGripperFlipPrice());
-            entry.setPantoneRateSquareFlipPrice(rate.getSquareFlipPrice());
+            entry.setPantoneRatePrice(effectivePrice);
+            entry.setPantoneRateGripperFlipPrice(effectiveGripper);
+            entry.setPantoneRateSquareFlipPrice(effectiveSquare);
             entry.setPantoneCalculatedThousands(thousands);
             BigDecimal flipPrice = ProductionOrderCalculator.resolveFlipPrice(
                     entry.getPantoneFlipType(),
-                    rate.getPrice(),
-                    rate.getGripperFlipPrice(),
-                    rate.getSquareFlipPrice()
+                    effectivePrice,
+                    effectiveGripper,
+                    effectiveSquare
             );
-            entry.setPantonePrintingPrice(ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice));
+            BigDecimal printingPrice = isNonNegative(overridePrintingPrice)
+                    ? ProductionOrderCalculator.money(overridePrintingPrice)
+                    : ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice);
+            entry.setPantonePrintingPrice(printingPrice);
         }
+    }
+
+    private static boolean isNonNegative(BigDecimal value) {
+        return value != null && value.signum() >= 0;
+    }
+
+    private static BigDecimal calculateManualThousands(Integer goodSizes) {
+        if (goodSizes == null || goodSizes <= 0) {
+            return BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        long ceiled = (goodSizes.longValue() + 999L) / 1000L;
+        return BigDecimal.valueOf(ceiled).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private static boolean hasPantoneInk(List<String> inks) {

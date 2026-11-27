@@ -13,6 +13,9 @@ import java.util.UUID;
  * <p>
  * Solo una máquina {@code preferred} por compañía y {@link MachineType};
  * esa es la que se precarga al crear una Orden de Producción.
+ * <p>
+ * Para {@link MachineType#IMPRESION_PREAJUSTE}, {@code inkZones} y
+ * {@code usableWidthMm} son obligatorios (geometría CPC del tintero).
  */
 public final class Machine {
 
@@ -30,6 +33,9 @@ public final class Machine {
     private final BigDecimal productiveHoursPerYear;
     private final BigDecimal costPerHour;
     private final int setupMinutes;
+    private final Integer inkZones;
+    private final BigDecimal usableWidthMm;
+    private final PrintSheetLimits printSheetLimits;
     private final boolean preferred;
     private final boolean state;
     private final LocalDate creationDate;
@@ -50,6 +56,9 @@ public final class Machine {
             BigDecimal productiveHoursPerYear,
             BigDecimal costPerHour,
             int setupMinutes,
+            Integer inkZones,
+            BigDecimal usableWidthMm,
+            PrintSheetLimits printSheetLimits,
             boolean preferred,
             boolean state,
             LocalDate creationDate,
@@ -69,6 +78,9 @@ public final class Machine {
         this.productiveHoursPerYear = productiveHoursPerYear;
         this.costPerHour = costPerHour;
         this.setupMinutes = setupMinutes;
+        this.inkZones = inkZones;
+        this.usableWidthMm = usableWidthMm;
+        this.printSheetLimits = printSheetLimits == null ? PrintSheetLimits.NONE : printSheetLimits;
         this.preferred = preferred;
         this.state = state;
         this.creationDate = creationDate;
@@ -88,6 +100,9 @@ public final class Machine {
             BigDecimal energyCostPerHour,
             BigDecimal productiveHoursPerYear,
             Integer setupMinutes,
+            Integer inkZones,
+            BigDecimal usableWidthMm,
+            PrintSheetLimits printSheetLimits,
             boolean preferred,
             boolean state,
             LocalDate creationDate,
@@ -98,6 +113,8 @@ public final class Machine {
         if (machineType == null) {
             throw new IllegalArgumentException("El tipo de máquina es obligatorio");
         }
+        CpcGeometry geometry = normalizeCpcGeometry(machineType, inkZones, usableWidthMm);
+        PrintSheetLimits sheetLimits = normalizePrintSheetLimits(machineType, printSheetLimits);
         return new Machine(
                 UUID.randomUUID().toString(),
                 companyId.trim(),
@@ -113,6 +130,9 @@ public final class Machine {
                 positive(productiveHoursPerYear, "Las horas productivas al año deben ser mayores que 0"),
                 null,
                 nonNegativeMinutes(setupMinutes),
+                geometry.inkZones(),
+                geometry.usableWidthMm(),
+                sheetLimits,
                 preferred,
                 state,
                 creationDate,
@@ -132,6 +152,9 @@ public final class Machine {
             BigDecimal energyCostPerHour,
             BigDecimal productiveHoursPerYear,
             Integer setupMinutes,
+            Integer inkZones,
+            BigDecimal usableWidthMm,
+            PrintSheetLimits printSheetLimits,
             boolean preferred,
             boolean state,
             LocalDateTime updatedAt
@@ -140,6 +163,8 @@ public final class Machine {
         if (machineType == null) {
             throw new IllegalArgumentException("El tipo de máquina es obligatorio");
         }
+        CpcGeometry geometry = normalizeCpcGeometry(machineType, inkZones, usableWidthMm);
+        PrintSheetLimits sheetLimits = normalizePrintSheetLimits(machineType, printSheetLimits);
         return new Machine(
                 this.machineId,
                 this.companyId,
@@ -155,6 +180,9 @@ public final class Machine {
                 positive(productiveHoursPerYear, "Las horas productivas al año deben ser mayores que 0"),
                 this.costPerHour,
                 nonNegativeMinutes(setupMinutes),
+                geometry.inkZones(),
+                geometry.usableWidthMm(),
+                sheetLimits,
                 preferred,
                 state,
                 this.creationDate,
@@ -177,6 +205,9 @@ public final class Machine {
             BigDecimal productiveHoursPerYear,
             BigDecimal costPerHour,
             int setupMinutes,
+            Integer inkZones,
+            BigDecimal usableWidthMm,
+            PrintSheetLimits printSheetLimits,
             boolean preferred,
             boolean state,
             LocalDate creationDate,
@@ -197,11 +228,48 @@ public final class Machine {
                 productiveHoursPerYear,
                 costPerHour,
                 setupMinutes,
+                inkZones,
+                usableWidthMm,
+                printSheetLimits,
                 preferred,
                 state,
                 creationDate,
                 updatedAt
         );
+    }
+
+    /** Los límites de hoja solo aplican a máquinas de impresión; en otros tipos se descartan. */
+    private static PrintSheetLimits normalizePrintSheetLimits(MachineType type, PrintSheetLimits limits) {
+        if (!type.isPrinting() || limits == null) {
+            return PrintSheetLimits.NONE;
+        }
+        return PrintSheetLimits.of(
+                limits.maxWidthMm(), limits.maxHeightMm(), limits.minWidthMm(), limits.minHeightMm());
+    }
+
+    private static CpcGeometry normalizeCpcGeometry(
+            MachineType type,
+            Integer inkZones,
+            BigDecimal usableWidthMm
+    ) {
+        if (type == MachineType.IMPRESION_PREAJUSTE) {
+            if (inkZones == null || inkZones < 1) {
+                throw new IllegalArgumentException(
+                        "Las zonas de tintero CPC son obligatorias y deben ser al menos 1"
+                );
+            }
+            if (usableWidthMm == null || usableWidthMm.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("El ancho útil CPC debe ser mayor que 0");
+            }
+            return new CpcGeometry(
+                    inkZones,
+                    usableWidthMm.setScale(3, RoundingMode.HALF_UP)
+            );
+        }
+        return new CpcGeometry(null, null);
+    }
+
+    private record CpcGeometry(Integer inkZones, BigDecimal usableWidthMm) {
     }
 
     private static int nonNegativeMinutes(Integer minutes) {
@@ -294,6 +362,18 @@ public final class Machine {
 
     public int getSetupMinutes() {
         return setupMinutes;
+    }
+
+    public Integer getInkZones() {
+        return inkZones;
+    }
+
+    public BigDecimal getUsableWidthMm() {
+        return usableWidthMm;
+    }
+
+    public PrintSheetLimits getPrintSheetLimits() {
+        return printSheetLimits;
     }
 
     public boolean isPreferred() {

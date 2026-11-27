@@ -23,6 +23,17 @@ public final class MachineUsage {
     private Integer actualSetupMinutes;
     private Integer actualRunMinutes;
     private BigDecimal actualMachineCost;
+    /** Plancha / corteRowKey en terminados y acabados. */
+    private String plateId;
+    /** Id de catálogo del terminado u operación de acabado. */
+    private String catalogItemId;
+    /** Nombre del ítem al cotizar. */
+    private String catalogItemNameSnapshot;
+    /**
+     * Merma esperada (%) del slot. En terminados/acabados es por plancha × ítem;
+     * en otras fases suele quedar null (la merma de etapa vive en waste_records).
+     */
+    private BigDecimal plannedWastePercentage;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -60,6 +71,38 @@ public final class MachineUsage {
 
     public void setPhase(String phase) {
         this.phase = phase;
+    }
+
+    public String getPlateId() {
+        return plateId;
+    }
+
+    public void setPlateId(String plateId) {
+        this.plateId = plateId;
+    }
+
+    public String getCatalogItemId() {
+        return catalogItemId;
+    }
+
+    public void setCatalogItemId(String catalogItemId) {
+        this.catalogItemId = catalogItemId;
+    }
+
+    public String getCatalogItemNameSnapshot() {
+        return catalogItemNameSnapshot;
+    }
+
+    public void setCatalogItemNameSnapshot(String catalogItemNameSnapshot) {
+        this.catalogItemNameSnapshot = catalogItemNameSnapshot;
+    }
+
+    public BigDecimal getPlannedWastePercentage() {
+        return plannedWastePercentage;
+    }
+
+    public void setPlannedWastePercentage(BigDecimal plannedWastePercentage) {
+        this.plannedWastePercentage = plannedWastePercentage;
     }
 
     public String getMachineId() {

@@ -69,6 +69,7 @@ public class ProductionOrderPersistenceMapper {
         order.setPriorityRank(entity.getPriorityRank());
         order.setStatus(entity.getStatus());
         order.setState(entity.isState());
+        order.setEstimatesFrozenAt(entity.getEstimatesFrozenAt());
         order.setCreatedAt(entity.getCreatedAt());
         order.setUpdatedAt(entity.getUpdatedAt());
         order.setCreatedBy(entity.getCreatedBy());
@@ -108,6 +109,7 @@ public class ProductionOrderPersistenceMapper {
         entity.setPriorityRank(order.getPriorityRank());
         entity.setStatus(order.getStatus());
         entity.setState(order.isState());
+        entity.setEstimatesFrozenAt(order.getEstimatesFrozenAt());
         entity.setCreatedAt(order.getCreatedAt());
         entity.setUpdatedAt(order.getUpdatedAt());
         entity.setCreatedBy(order.getCreatedBy());
@@ -340,6 +342,9 @@ public class ProductionOrderPersistenceMapper {
         plate.setPlatePrice(entity.getPlatePrice());
         plate.setQuantity(entity.getQuantity());
         plate.setCavities(entity.getCavities());
+        plate.setSheetWidthCm(entity.getSheetWidthCm());
+        plate.setSheetHeightCm(entity.getSheetHeightCm());
+        plate.setPrintMachineId(entity.getPrintMachineId());
         plate.setGoodSizes(entity.getGoodSizes());
         plate.setSurplus(entity.getSurplus());
         plate.setPlatesCount(entity.getPlatesCount());
@@ -365,6 +370,9 @@ public class ProductionOrderPersistenceMapper {
         entity.setPlatePrice(plate.getPlatePrice());
         entity.setQuantity(plate.getQuantity());
         entity.setCavities(plate.getCavities());
+        entity.setSheetWidthCm(plate.getSheetWidthCm());
+        entity.setSheetHeightCm(plate.getSheetHeightCm());
+        entity.setPrintMachineId(plate.getPrintMachineId());
         entity.setGoodSizes(plate.getGoodSizes());
         entity.setSurplus(plate.getSurplus());
         entity.setPlatesCount(plate.getPlatesCount());

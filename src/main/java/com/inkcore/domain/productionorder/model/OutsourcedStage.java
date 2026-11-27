@@ -314,6 +314,32 @@ public final class OutsourcedStage {
                 : fulfillmentStatus;
     }
 
+    /**
+     * Ciclo operativo del menú Tercerización: no altera cobro ni proveedor.
+     */
+    public void applyFulfillmentCycle(
+            LocalDate sentAt,
+            String sentDescription,
+            LocalDate expectedReturnAt,
+            LocalDate receivedAt,
+            String receivedByUserId,
+            OutsourcedFulfillmentStatus fulfillmentStatus
+    ) {
+        this.sentAt = sentAt;
+        this.sentDescription = blankToNull(sentDescription);
+        this.expectedReturnAt = expectedReturnAt;
+        this.receivedAt = receivedAt;
+        this.receivedByUserId = blankToNull(receivedByUserId);
+        this.fulfillmentStatus = OutsourcedFulfillmentStatus.resolve(
+                fulfillmentStatus,
+                receivedAt,
+                sentAt
+        );
+        if (!enabled) {
+            this.fulfillmentStatus = OutsourcedFulfillmentStatus.PENDING;
+        }
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {

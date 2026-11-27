@@ -19,11 +19,12 @@ CREATE INDEX IF NOT EXISTS idx_station_order_progress_company
     ON indicolors.station_order_progress (company_id, cantidad_disponible);
 
 COMMENT ON TABLE indicolors.station_order_progress IS
-    'Agregado de cantidad disponible para entrega comercial por OP. cantidad_disponible = MIN(unidades procesadas por proceso real de la OP); no resta pedidos OPE. Se recalcula en la misma transacción que inserta avance_unidades.';
+    'Agregado de cantidad disponible para entrega comercial por OP. cantidad_disponible = MIN(unidades procesadas por proceso real de la OP); no resta pedidos OPE. Se recalcula en escrituras (AVANCE, tercerización, cierre), no en GET.';
 
 COMMENT ON COLUMN indicolors.station_order_progress.company_id IS 'Empresa dueña del registro (multi-tenant)';
 COMMENT ON COLUMN indicolors.station_order_progress.production_order_id IS 'OP (PK; una fila por orden)';
-COMMENT ON COLUMN indicolors.station_order_progress.cantidad_disponible IS 'Unidades disponibles para pedidos comerciales (≥ 0)';
+COMMENT ON COLUMN indicolors.station_order_progress.cantidad_disponible IS
+    'Unidades disponibles para pedidos comerciales (≥ 0). GET /list y GET /get leen este valor persistido.';
 COMMENT ON COLUMN indicolors.station_order_progress.updated_at IS 'Última actualización del agregado';
 
 GRANT ALL PRIVILEGES ON TABLE indicolors.station_order_progress TO indicolors_owner;

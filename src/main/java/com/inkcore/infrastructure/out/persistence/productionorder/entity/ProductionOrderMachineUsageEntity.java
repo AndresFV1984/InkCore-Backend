@@ -32,6 +32,15 @@ public class ProductionOrderMachineUsageEntity implements Persistable<String> {
     @Column(nullable = false, length = 20)
     private String phase;
 
+    @Column(name = "plate_id", length = 64)
+    private String plateId;
+
+    @Column(name = "catalog_item_id", length = 64)
+    private String catalogItemId;
+
+    @Column(name = "catalog_item_name_snapshot", length = 150)
+    private String catalogItemNameSnapshot;
+
     @Column(name = "machine_id", nullable = false, length = 64)
     private String machineId;
 
@@ -58,6 +67,9 @@ public class ProductionOrderMachineUsageEntity implements Persistable<String> {
 
     @Column(name = "actual_machine_cost", precision = 12, scale = 2, insertable = false, updatable = false)
     private BigDecimal actualMachineCost;
+
+    @Column(name = "planned_waste_percentage", precision = 8, scale = 2)
+    private BigDecimal plannedWastePercentage;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -114,6 +126,30 @@ public class ProductionOrderMachineUsageEntity implements Persistable<String> {
 
     public void setPhase(String phase) {
         this.phase = phase;
+    }
+
+    public String getPlateId() {
+        return plateId;
+    }
+
+    public void setPlateId(String plateId) {
+        this.plateId = plateId;
+    }
+
+    public String getCatalogItemId() {
+        return catalogItemId;
+    }
+
+    public void setCatalogItemId(String catalogItemId) {
+        this.catalogItemId = catalogItemId;
+    }
+
+    public String getCatalogItemNameSnapshot() {
+        return catalogItemNameSnapshot;
+    }
+
+    public void setCatalogItemNameSnapshot(String catalogItemNameSnapshot) {
+        this.catalogItemNameSnapshot = catalogItemNameSnapshot;
     }
 
     public String getMachineId() {
@@ -186,6 +222,14 @@ public class ProductionOrderMachineUsageEntity implements Persistable<String> {
 
     public void setActualMachineCost(BigDecimal actualMachineCost) {
         this.actualMachineCost = actualMachineCost;
+    }
+
+    public BigDecimal getPlannedWastePercentage() {
+        return plannedWastePercentage;
+    }
+
+    public void setPlannedWastePercentage(BigDecimal plannedWastePercentage) {
+        this.plannedWastePercentage = plannedWastePercentage;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -1,6 +1,6 @@
 -- Remanentes reutilizables de corte: mismo papel (material) con medidas propias.
--- status default PENDING (alta sin OP); COMPLETED de OP → AVAILABLE;
--- state default FALSE (legacy: true solo si status=AVAILABLE).
+-- status default PENDING (alta sin OP); sync con corte de papel (planta/tercerizado)
+-- → AVAILABLE al terminar corte; state default FALSE (legacy: true solo si AVAILABLE).
 CREATE TABLE indicolors.paper_remnants (
     paper_remnant_id             CHARACTER VARYING(64)       NOT NULL DEFAULT gen_random_uuid()::text,
     company_id                   CHARACTER VARYING(64)       NOT NULL,
@@ -77,7 +77,9 @@ COMMENT ON COLUMN indicolors.paper_remnants.source_paper_row_id IS 'Fila de cort
 COMMENT ON COLUMN indicolors.paper_remnants.entry_date IS 'Fecha de ingreso del remanente';
 COMMENT ON COLUMN indicolors.paper_remnants.note IS 'Nota libre';
 COMMENT ON COLUMN indicolors.paper_remnants.status IS
-    'Estado del remanente (alineado a OP). Alta sin OP → PENDING. COMPLETED de OP → AVAILABLE. INACTIVE = baja manual.';
+    'Estado del remanente (alineado a corte de papel de la OP origen, no al status global). '
+    'Planta: PENDING / IN_PROGRESS_CUTTING / AVAILABLE. Tercerizado: PENDING / IN_PROGRESS / AVAILABLE. '
+    'Alta sin OP → PENDING. OP ANULADA → ANULADA. INACTIVE = baja manual (el sync no la sobrescribe).';
 COMMENT ON COLUMN indicolors.paper_remnants.state IS
     'Legacy: true si status=AVAILABLE (usable en corte); se mantiene sincronizado con status.';
 

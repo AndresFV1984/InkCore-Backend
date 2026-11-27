@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS indicolors.production_orders (
     -- Posición de trabajo de la orden completa (1 = siguiente). La heredan todas las etapas.
     priority_rank                    INTEGER                     NOT NULL,
 
+    -- Congela estimado/precio al aprobar (1er IN_PROGRESS*)
+    estimates_frozen_at              TIMESTAMP WITHOUT TIME ZONE,
+
     status                           CHARACTER VARYING(30)       NOT NULL DEFAULT 'PENDING',
     state                            BOOLEAN                     NOT NULL DEFAULT TRUE,
     created_at                       TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
@@ -88,6 +91,9 @@ COMMENT ON COLUMN indicolors.production_orders.finishing_processes_completed_at 
 COMMENT ON COLUMN indicolors.production_orders.client_supplies_paper_default IS 'Valor por defecto del paso Corte de papel: True=el cliente suministra el papel';
 COMMENT ON COLUMN indicolors.production_orders.rounding_margin IS 'Margen de redondeo aplicado en los cálculos del paso de Corte de papel';
 COMMENT ON COLUMN indicolors.production_orders.priority_rank IS 'Posición de trabajo de la orden completa. 1 es la siguiente en todas las etapas. La define el administrador; el operador la consulta.';
+COMMENT ON COLUMN indicolors.production_orders.estimates_frozen_at IS
+    'Momento en que se congeló el baseline de costos/precio al pasar por primera vez a IN_PROGRESS*. '
+    'NULL = cotización aún editable para comparación estimada.';
 COMMENT ON COLUMN indicolors.production_orders.status IS
     'Estado de planta (wire canónico: PENDING|UNDER_REVIEW|PAUSED|IN_PROGRESS|IN_PROGRESS_*|COMPLETED|ANULADA). '
     'COMPLETED (Finalizada) cuando Estación cumple el cupo de todas las etapas '

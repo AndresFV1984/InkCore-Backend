@@ -5,6 +5,7 @@ import com.inkcore.application.productionorder.usecase.CreateProductionOrderUseC
 import com.inkcore.application.productionorder.usecase.DeleteProductionOrderUseCase;
 import com.inkcore.application.productionorder.usecase.GenerateProductionOrderBillingPdfUseCase;
 import com.inkcore.application.productionorder.usecase.GetProductionOrderCostSummaryUseCase;
+import com.inkcore.application.productionorder.usecase.ManageActualCostLinesUseCase;
 import com.inkcore.application.productionorder.usecase.RegisterReprintWasteUseCase;
 import com.inkcore.application.productionorder.usecase.ListProductionOrderStagePrioritiesUseCase;
 import com.inkcore.application.productionorder.usecase.ReorderProductionOrderStageUseCase;
@@ -13,6 +14,10 @@ import com.inkcore.application.productionorder.usecase.GetProductionOrderUseCase
 import com.inkcore.application.productionorder.usecase.ListProductionOrdersUseCase;
 import com.inkcore.application.productionorder.usecase.MachineUsageInput;
 import com.inkcore.application.productionorder.usecase.OperatorAssignmentCommand;
+import com.inkcore.application.productionorder.usecase.OutsourcedItemUsageInput;
+import com.inkcore.application.productionorder.usecase.OutsourcedFulfillmentCycleCommand;
+import com.inkcore.application.productionorder.usecase.UpdateOutsourcedFulfillmentCommand;
+import com.inkcore.application.productionorder.usecase.UpdateOutsourcedFulfillmentUseCase;
 import com.inkcore.application.productionorder.usecase.UpdateProductionOrderBillingCommand;
 import com.inkcore.application.productionorder.usecase.UpdateProductionOrderBillingUseCase;
 import com.inkcore.application.productionorder.usecase.UpdateProductionOrderPaperCuttingCommand;
@@ -41,6 +46,9 @@ import com.inkcore.infrastructure.in.rest.envelope.ApiResponseFactory;
 import com.inkcore.infrastructure.in.rest.envelope.ApiSuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.openapi.ApiErrorResponses;
 import com.inkcore.infrastructure.in.rest.openapi.ApiSecuredErrorResponses;
+import com.inkcore.infrastructure.in.rest.openapi.ProductionOrderActualCostLineListSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.ProductionOrderActualCostLineSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.ProductionOrderCostBaselineLineListSuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.openapi.ProductionOrderCostSummarySuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.openapi.ReprintWasteSuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.openapi.ProductionOrderListSuccessEnvelope;
@@ -54,8 +62,10 @@ import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderReques
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.PrintEntryRequest;
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.PrintRequest;
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.RegisterRequest;
+import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.OutsourcedFulfillmentCycleRequest;
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.OutsourcedStageRequest;
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.UpdateBillingRequest;
+import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.UpdateOutsourcedFulfillmentRequest;
 import com.inkcore.application.productionorder.usecase.OutsourcedStageCommand;
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.UpdatePaperCuttingRequest;
 import com.inkcore.infrastructure.in.rest.productionorders.ProductionOrderRequests.UpdatePostpressRequest;
@@ -74,12 +84,15 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -101,11 +114,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/production-orders")
 @Tag(
         name = "Órdenes de producción",
-        description = "Wizard OP (OP-{n}). Detalle recalcula totalToCharge; listado lo lee de "
-                + "cost_summary.quoted_price. Tercerización (outsourcedStages): "
-                + "PENDING→DISPATCHED→IN_PROGRESS→COMPLETED. "
-                + "negotiatedAdditionsTotal / amountToCollect. IN_PROGRESS* crea "
-                + "customer_orders (ODP/ABN). ANULADA reemplaza CANCELLED."
+        description = "Wizard OP (OP-{n}). GET detalle = agregado completo (solo lectura); "
+                + "GET list = cabecera + tercerización/preprensa ligera "
+                + "(totalToCharge = quoted_price). Primer IN_PROGRESS* congela baseline "
+                + "(cost-baseline-lines / estimatesFrozenAt). Costos reales: actual-cost-lines. "
+                + "Preprensa/corte/impresión/terminados/acabados: outsourcedItemUsages por "
+                + "plateId×catalogItemId (__plate__ = solo plancha). "
+                + "Terminados/acabados: machineUsages por plateId×catalogItemId "
+                + "(merma plannedWastePercentage por slot). "
+                + "Tercerización PENDING→DISPATCHED→IN_PROGRESS→COMPLETED. "
+                + "IN_PROGRESS* crea customer_orders (ODP/ABN). ANULADA reemplaza CANCELLED."
 )
 @SecurityRequirement(name = "bearerAuth")
 public class ProductionOrderController {
@@ -119,6 +137,7 @@ public class ProductionOrderController {
     private final UpdateProductionOrderPrintingUseCase updatePrintingUseCase;
     private final UpdateProductionOrderPostpressUseCase updatePostpressUseCase;
     private final UpdateProductionOrderBillingUseCase updateBillingUseCase;
+    private final UpdateOutsourcedFulfillmentUseCase updateOutsourcedFulfillmentUseCase;
     private final UpdateProductionOrderStatusUseCase updateStatusUseCase;
     private final ReorderProductionOrdersUseCase reorderUseCase;
     private final ListProductionOrderStagePrioritiesUseCase listStagePrioritiesUseCase;
@@ -126,6 +145,7 @@ public class ProductionOrderController {
     private final DeleteProductionOrderUseCase deleteUseCase;
     private final GenerateProductionOrderBillingPdfUseCase generatePdfUseCase;
     private final GetProductionOrderCostSummaryUseCase costSummaryUseCase;
+    private final ManageActualCostLinesUseCase actualCostLinesUseCase;
     private final RegisterReprintWasteUseCase reprintWasteUseCase;
     private final StationOrderProgressService orderProgressService;
     private final CustomerOrderRepositoryPort customerOrderRepository;
@@ -144,6 +164,7 @@ public class ProductionOrderController {
             UpdateProductionOrderPrintingUseCase updatePrintingUseCase,
             UpdateProductionOrderPostpressUseCase updatePostpressUseCase,
             UpdateProductionOrderBillingUseCase updateBillingUseCase,
+            UpdateOutsourcedFulfillmentUseCase updateOutsourcedFulfillmentUseCase,
             UpdateProductionOrderStatusUseCase updateStatusUseCase,
             ReorderProductionOrdersUseCase reorderUseCase,
             ListProductionOrderStagePrioritiesUseCase listStagePrioritiesUseCase,
@@ -151,6 +172,7 @@ public class ProductionOrderController {
             DeleteProductionOrderUseCase deleteUseCase,
             GenerateProductionOrderBillingPdfUseCase generatePdfUseCase,
             GetProductionOrderCostSummaryUseCase costSummaryUseCase,
+            ManageActualCostLinesUseCase actualCostLinesUseCase,
             RegisterReprintWasteUseCase reprintWasteUseCase,
             StationOrderProgressService orderProgressService,
             CustomerOrderRepositoryPort customerOrderRepository,
@@ -168,6 +190,7 @@ public class ProductionOrderController {
         this.updatePrintingUseCase = updatePrintingUseCase;
         this.updatePostpressUseCase = updatePostpressUseCase;
         this.updateBillingUseCase = updateBillingUseCase;
+        this.updateOutsourcedFulfillmentUseCase = updateOutsourcedFulfillmentUseCase;
         this.updateStatusUseCase = updateStatusUseCase;
         this.reorderUseCase = reorderUseCase;
         this.listStagePrioritiesUseCase = listStagePrioritiesUseCase;
@@ -175,6 +198,7 @@ public class ProductionOrderController {
         this.deleteUseCase = deleteUseCase;
         this.generatePdfUseCase = generatePdfUseCase;
         this.costSummaryUseCase = costSummaryUseCase;
+        this.actualCostLinesUseCase = actualCostLinesUseCase;
         this.reprintWasteUseCase = reprintWasteUseCase;
         this.orderProgressService = orderProgressService;
         this.customerOrderRepository = customerOrderRepository;
@@ -233,11 +257,13 @@ public class ProductionOrderController {
             description = "Devuelve el agregado completo para rehidratar el wizard: prepress, plates "
                     + "(productionOrderPlateId), paperRows, prints, postpressRecords "
                     + "(FINISHED_PRODUCT / FINISHING_PROCESS), billing, operators, stageDiscounts, "
-                    + "timestamps de progreso, version, cantidadDisponible, totalToCharge "
-                    + "(recalculado del agregado; null si aún no se cotizó), negotiatedAdditionsTotal "
+                    + "timestamps de progreso, version, cantidadDisponible (persistida en "
+                    + "station_order_progress; sin recálculo desde eventos), totalToCharge "
+                    + "(calculado en memoria del agregado; null si aún no se cotizó; no sincroniza "
+                    + "quoted_price — eso ocurre en PUT de etapa/cobro), negotiatedAdditionsTotal "
                     + "(ADN vigentes), amountToCollect (cobro + ADN; base de Abonos) y, si ya existe, "
                     + "customerOrderId + odpNumber + abonosNumber (ABN) del pedido/cuenta. "
-                    + "Solo de la empresa del usuario autenticado."
+                    + "Solo lectura. Solo de la empresa del usuario autenticado."
     )
     @ApiResponse(
             responseCode = "200",
@@ -258,8 +284,8 @@ public class ProductionOrderController {
     ) {
         ProductionOrder order = getUseCase.execute(productionOrderId, authentication);
         String companyId = companyResolver.resolveCompanyId(authentication);
-        // Autorepara cantidadDisponible (p. ej. tercerización COMPLETED sin AVANCE previo al fix).
-        orderProgressService.recalculateFromPersistedEvents(order, java.time.LocalDateTime.now());
+        // Lectura: usar cantidad_disponible persistida (igual que /list). El recálculo desde
+        // eventos de estación es costoso y solo aplica tras escrituras (AVANCE, tercerización, cierre).
         int cantidad = orderProgressService.getCantidadDisponible(companyId, order.getProductionOrderId());
         CustomerOrder linkedOrder = customerOrderRepository
                 .findByProductionOrderId(companyId, order.getProductionOrderId())
@@ -282,8 +308,9 @@ public class ProductionOrderController {
                     + "Cada ítem incluye customerOrderId/odpNumber/abonosNumber cuando la OP ya tiene pedido, "
                     + "totalToCharge (= production_order_cost_summary.quoted_price; null si aún no se cotizó), "
                     + "negotiatedAdditionsTotal (suma ADN vigentes) y amountToCollect. "
-                    + "Listado liviano: no hidrata corte/impresión/postprensa; sí incluye outsourcedStages "
-                    + "(ciclo de Tercerización) para no forzar GET por OP. "
+                    + "Listado liviano para columnas del dashboard: no hidrata ni serializa "
+                    + "placas/corte/impresión/postprensa/cobro (esas etapas solo en GET /get/{id} "
+                    + "al abrir una OP). Sí incluye outsourcedStages (Tercerización) y preprensa ligera. "
                     + "Siempre acotado al companyId del JWT. Las respuestas nunca devuelven CANCELLED."
     )
     @ApiResponse(
@@ -544,8 +571,11 @@ public class ProductionOrderController {
             summary = "Actualiza Terminados.",
             description = "type=FINISHED_PRODUCT. catalogItemId debe existir en finished_products. "
                     + "calculatedPrice/chargedPrice/appliedMinCost se calculan en servidor. Vinculación por plateId. "
-                    + "machineUsages guarda snapshot de máquinas type=terminados. null no toca las máquinas de la fase; [] las quita. "
-                    + "plannedWastePercentage genera merma_operativa sobre las piezas (material acabado). "
+                    + "machineUsages: un slot por plateId×catalogItemId (misma máquina permitida en varios ítems) "
+                    + "con plannedWastePercentage opcional por fila. "
+                    + "outsourcedItemUsages: slots de tercerización por plancha×ítem (varios con el mismo proveedor). "
+                    + "null no toca; [] limpia la fase. "
+                    + "plannedWastePercentage (body) genera merma_operativa de etapa; si se omite se promedia desde los slots. "
                     + "La respuesta incluye estimatedMachineCost y estimatedWasteCost de la fase."
     )
     @ApiResponse(
@@ -586,8 +616,11 @@ public class ProductionOrderController {
             summary = "Actualiza Acabados.",
             description = "type=FINISHING_PROCESS. catalogItemId debe existir en finishing_processes. "
                     + "positive/cliche no aplican. Vinculación por plateId. "
-                    + "machineUsages guarda snapshot de máquinas type=acabados. null no toca las máquinas de la fase; [] las quita. "
-                    + "plannedWastePercentage genera merma_operativa sobre las piezas (material acabado). "
+                    + "machineUsages: un slot por plateId×catalogItemId (misma máquina permitida en varios ítems) "
+                    + "con plannedWastePercentage opcional por fila. "
+                    + "outsourcedItemUsages: slots de tercerización por plancha×ítem (varios con el mismo proveedor). "
+                    + "null no toca; [] limpia la fase. "
+                    + "plannedWastePercentage (body) genera merma_operativa de etapa; si se omite se promedia desde los slots. "
                     + "La respuesta incluye estimatedMachineCost y estimatedWasteCost de la fase."
     )
     @ApiResponse(
@@ -671,6 +704,44 @@ public class ProductionOrderController {
         return responseFactory.success(httpRequest, HttpStatus.OK, ProductionOrderResponse.from(updated));
     }
 
+    @PutMapping("/update-outsourced-fulfillment/{productionOrderId}")
+    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
+    @Operation(
+            operationId = "updateOutsourcedFulfillment",
+            summary = "Actualiza el ciclo de Tercerización.",
+            description = "Flujo independiente del menú Tercerización. Persiste solo envío, retorno, "
+                    + "recepción, descripción y fulfillmentStatus de etapas ya tercerizadas. "
+                    + "No modifica cobro (vendorCost/markup), proveedores de cotización, "
+                    + "outsourcedItemUsages ni pasos del wizard de Producción."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Ciclo de tercerización actualizado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ProductionOrderSuccessEnvelope.class)
+            )
+    )
+    @ApiErrorResponses
+    @ApiSecuredErrorResponses
+    public ResponseEntity<ApiSuccessEnvelope<ProductionOrderResponse>> updateOutsourcedFulfillment(
+            @Parameter(description = "ID de la orden", example = ProductionOrderSwaggerExamples.ORDER_ID)
+            @PathVariable String productionOrderId,
+            @Valid @RequestBody UpdateOutsourcedFulfillmentRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest
+    ) {
+        ProductionOrder updated = updateOutsourcedFulfillmentUseCase.execute(
+                productionOrderId,
+                new UpdateOutsourcedFulfillmentCommand(
+                        request.version(),
+                        toFulfillmentCycleCommands(request.stages())
+                ),
+                authentication
+        );
+        return responseFactory.success(httpRequest, HttpStatus.OK, ProductionOrderResponse.from(updated));
+    }
+
     @PutMapping("/update-status/{productionOrderId}")
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(
@@ -682,9 +753,12 @@ public class ProductionOrderController {
                     + "Si el status pasa de un estado no-progreso a cualquier IN_PROGRESS*, el backend crea "
                     + "(idempotente) customer_orders con customerOrderId + odpNumber=ODP-{n} y la cuenta "
                     + "de Abonos abonosNumber=ABN-{n}; ambos se devuelven en la respuesta. "
+                    + "En ese mismo paso congela el baseline de costos (estimatesFrozen / cost-baseline-lines) "
+                    + "si aún no estaba congelado. "
                     + "Distinto de order_deliveries.deliveryNumber (ENT-{n}), cxcNumber (CXC) y paymentNumber LIQ-{n}. "
-                    + "Remanentes con sourceProductionOrderId=esta OP: su status se sincroniza "
-                    + "(COMPLETED de OP → AVAILABLE; el resto hereda el wire de la OP; state legacy se recalcula)."
+                    + "Remanentes con sourceProductionOrderId=esta OP: su status se sincroniza con la etapa "
+                    + "de corte (planta/tercerizado → PENDING / IN_PROGRESS(_CUTTING) / AVAILABLE; "
+                    + "OP ANULADA → ANULADA; INACTIVE no se sobrescribe)."
     )
     @ApiResponse(
             responseCode = "200",
@@ -970,9 +1044,10 @@ public class ProductionOrderController {
     @Operation(
             operationId = "getProductionOrderCostSummary",
             summary = "Resumen de costo de la orden",
-            description = "Lee production_order_cost_summary (material, máquina, merma, desperdicio, estimado vs real, margen). "
-                    + "Las columnas de costo las mantiene el trigger de la base. quoted_price sale de totalToCharge "
-                    + "y no cambia al registrar desperdicio. Incluye los registros con waste_category = desperdicio."
+            description = "Lee production_order_cost_summary (material, máquina, merma, desperdicio, estimado vs real, margen) "
+                    + "más baselineLines, actualCostLines y varianza por etapa. "
+                    + "Tras estimatesFrozen=true el trigger no pisa estimated_* ni quoted_price; "
+                    + "actualMaterialCost usa actualCostLines si existen. quoted_price no cambia con desperdicio."
     )
     @ApiResponse(
             responseCode = "200",
@@ -998,6 +1073,242 @@ public class ProductionOrderController {
         );
     }
 
+    @GetMapping("/{productionOrderId}/cost-baseline-lines")
+    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
+    @Operation(
+            operationId = "listProductionOrderCostBaselineLines",
+            summary = "Líneas de baseline congeladas",
+            description = "Snapshot de insumos/costos estimados al primer IN_PROGRESS*. Vacío si aún no hay freeze. "
+                    + "lineKind lo define el backend (PAPER, CUT, PLATE, DESIGN, NEW_PLATE, ASSEMBLY, INK, "
+                    + "POSTPRESS, MACHINE, WASTE, OTHER, …); no es un enum cerrado en BD."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Baseline de costos",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ProductionOrderCostBaselineLineListSuccessEnvelope.class),
+                    examples = @ExampleObject(
+                            name = "BaselineCongelado",
+                            value = ProductionOrderSwaggerExamples.COST_BASELINE_LINES
+                    )
+            )
+    )
+    @ApiErrorResponses
+    @ApiSecuredErrorResponses
+    public ResponseEntity<ApiSuccessEnvelope<List<CostSummaryResponse.BaselineLineResponse>>> listBaselineLines(
+            @Parameter(description = "ID de la orden", example = ProductionOrderSwaggerExamples.ORDER_ID)
+            @PathVariable String productionOrderId,
+            Authentication authentication,
+            HttpServletRequest httpRequest
+    ) {
+        List<CostSummaryResponse.BaselineLineResponse> body = actualCostLinesUseCase
+                .listBaseline(productionOrderId, authentication)
+                .stream()
+                .map(CostSummaryResponse.BaselineLineResponse::from)
+                .toList();
+        return responseFactory.success(httpRequest, HttpStatus.OK, body);
+    }
+
+    @GetMapping("/{productionOrderId}/actual-cost-lines")
+    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
+    @Operation(
+            operationId = "listProductionOrderActualCostLines",
+            summary = "Costos reales de material por etapa",
+            description = "Líneas capturadas post-aprobación. Alimentan actualMaterialCost del cost-summary."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Líneas de costo real",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ProductionOrderActualCostLineListSuccessEnvelope.class),
+                    examples = @ExampleObject(
+                            name = "CostosReales",
+                            value = ProductionOrderSwaggerExamples.ACTUAL_COST_LINES
+                    )
+            )
+    )
+    @ApiErrorResponses
+    @ApiSecuredErrorResponses
+    public ResponseEntity<ApiSuccessEnvelope<List<CostSummaryResponse.ActualCostLineResponse>>> listActualCostLines(
+            @Parameter(description = "ID de la orden", example = ProductionOrderSwaggerExamples.ORDER_ID)
+            @PathVariable String productionOrderId,
+            Authentication authentication,
+            HttpServletRequest httpRequest
+    ) {
+        List<CostSummaryResponse.ActualCostLineResponse> body = actualCostLinesUseCase
+                .list(productionOrderId, authentication)
+                .stream()
+                .map(CostSummaryResponse.ActualCostLineResponse::from)
+                .toList();
+        return responseFactory.success(httpRequest, HttpStatus.OK, body);
+    }
+
+    @PostMapping("/{productionOrderId}/actual-cost-lines")
+    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
+    @Operation(
+            operationId = "createProductionOrderActualCostLine",
+            summary = "Registra un costo real de insumo",
+            description = "Requiere cotización congelada (primer IN_PROGRESS*). "
+                    + "Opcionalmente enlaza baselineLineId. No altera quoted_price; la ganancia/sobrecosto queda en la etapa."
+    )
+    @ApiResponse(
+            responseCode = "201",
+            description = "Costo real creado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ProductionOrderActualCostLineSuccessEnvelope.class),
+                    examples = @ExampleObject(
+                            name = "CostoRealCreado",
+                            value = ProductionOrderSwaggerExamples.ACTUAL_COST_LINE_CREATED
+                    )
+            )
+    )
+    @ApiErrorResponses
+    @ApiSecuredErrorResponses
+    public ResponseEntity<ApiSuccessEnvelope<CostSummaryResponse.ActualCostLineResponse>> createActualCostLine(
+            @Parameter(description = "ID de la orden", example = ProductionOrderSwaggerExamples.ORDER_ID)
+            @PathVariable String productionOrderId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ActualCostLineRequest.class),
+                            examples = @ExampleObject(
+                                    name = "RegistrarCostoReal",
+                                    value = ProductionOrderSwaggerExamples.ACTUAL_COST_LINE_BODY
+                            )
+                    )
+            )
+            @Valid @RequestBody ActualCostLineRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest
+    ) {
+        return responseFactory.created(
+                httpRequest,
+                "CREATED",
+                "Costo real registrado",
+                CostSummaryResponse.ActualCostLineResponse.from(
+                        actualCostLinesUseCase.create(productionOrderId, toActualCostCommand(request), authentication)
+                )
+        );
+    }
+
+    @PutMapping("/{productionOrderId}/actual-cost-lines/{lineId}")
+    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
+    @Operation(
+            operationId = "updateProductionOrderActualCostLine",
+            summary = "Actualiza un costo real",
+            description = "Reemplaza cantidad/costo unitario/proveedor de una línea real. Recalcula actualMaterialCost."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Costo real actualizado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ProductionOrderActualCostLineSuccessEnvelope.class),
+                    examples = @ExampleObject(
+                            name = "CostoRealActualizado",
+                            value = ProductionOrderSwaggerExamples.ACTUAL_COST_LINE_CREATED
+                    )
+            )
+    )
+    @ApiErrorResponses
+    @ApiSecuredErrorResponses
+    public ResponseEntity<ApiSuccessEnvelope<CostSummaryResponse.ActualCostLineResponse>> updateActualCostLine(
+            @Parameter(description = "ID de la orden", example = ProductionOrderSwaggerExamples.ORDER_ID)
+            @PathVariable String productionOrderId,
+            @Parameter(description = "ID de la línea de costo real", example = "actual-cost-line-001")
+            @PathVariable String lineId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ActualCostLineRequest.class),
+                            examples = @ExampleObject(
+                                    name = "ActualizarCostoReal",
+                                    value = ProductionOrderSwaggerExamples.ACTUAL_COST_LINE_BODY
+                            )
+                    )
+            )
+            @Valid @RequestBody ActualCostLineRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest
+    ) {
+        return responseFactory.success(
+                httpRequest,
+                HttpStatus.OK,
+                CostSummaryResponse.ActualCostLineResponse.from(
+                        actualCostLinesUseCase.update(
+                                productionOrderId, lineId, toActualCostCommand(request), authentication)
+                )
+        );
+    }
+
+    @DeleteMapping("/{productionOrderId}/actual-cost-lines/{lineId}")
+    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
+    @Operation(
+            operationId = "deleteProductionOrderActualCostLine",
+            summary = "Elimina un costo real",
+            description = "Quita la línea; si no quedan líneas reales, actualMaterialCost vuelve al estimado congelado."
+    )
+    @ApiResponse(responseCode = "200", description = "Costo real eliminado")
+    @ApiErrorResponses
+    @ApiSecuredErrorResponses
+    public ResponseEntity<ApiSuccessEnvelope<Void>> deleteActualCostLine(
+            @Parameter(description = "ID de la orden", example = ProductionOrderSwaggerExamples.ORDER_ID)
+            @PathVariable String productionOrderId,
+            @Parameter(description = "ID de la línea de costo real", example = "actual-cost-line-001")
+            @PathVariable String lineId,
+            Authentication authentication,
+            HttpServletRequest httpRequest
+    ) {
+        actualCostLinesUseCase.delete(productionOrderId, lineId, authentication);
+        return responseFactory.success(httpRequest, HttpStatus.OK, null);
+    }
+
+    private static ManageActualCostLinesUseCase.ActualCostLineCommand toActualCostCommand(ActualCostLineRequest request) {
+        return new ManageActualCostLinesUseCase.ActualCostLineCommand(
+                request.phase(),
+                request.baselineLineId(),
+                request.supplyName(),
+                request.quantity(),
+                request.unitCost(),
+                request.supplierId(),
+                request.supplierName(),
+                request.costDate(),
+                request.notes()
+        );
+    }
+
+    @Schema(name = "ProductionOrderActualCostLineRequest")
+    public record ActualCostLineRequest(
+            @Schema(
+                    description = "Etapa de la OP",
+                    allowableValues = {"preprensa", "corte-papel", "impresion", "terminados", "acabados"},
+                    example = "corte-papel"
+            )
+            @NotBlank String phase,
+            @Schema(description = "Línea de baseline a comparar (opcional)", example = "baseline-line-001")
+            String baselineLineId,
+            @Schema(description = "Nombre del insumo", example = "Bond 70x100 75g")
+            @NotBlank String supplyName,
+            @Schema(description = "Cantidad real consumida", example = "520.00")
+            @NotNull BigDecimal quantity,
+            @Schema(description = "Costo unitario real", example = "1900.00")
+            @NotNull BigDecimal unitCost,
+            @Schema(example = "supplier-seed-001")
+            String supplierId,
+            @Schema(example = "Papeles del Norte")
+            String supplierName,
+            @Schema(description = "Fecha del costo; default CURRENT_DATE si se omite", example = "2026-09-22")
+            LocalDate costDate,
+            @Schema(example = "Compra urgente + merma de proveedor")
+            String notes
+    ) {
+    }
+
     private static CreateProductionOrderCommand toCreateCommand(RegisterRequest request) {
         return new CreateProductionOrderCommand(
                 request.clientId(), request.workName(), request.sellerId(), request.orderDate(),
@@ -1018,13 +1329,15 @@ public class ProductionOrderController {
                 request.prepressDiscountType(), request.prepressDiscountValue(), request.completed(),
                 toOperatorCommands(request.operators()), request.operatorUserId(), plates,
                 toMachineUsages(request.machineUsages()), request.plannedWastePercentage(),
-                toOutsourcedCommand(request.outsourcedPricing())
+                toOutsourcedCommand(request.outsourcedPricing()),
+                toOutsourcedItemUsages(request.outsourcedItemUsages())
         );
     }
 
     private static UpdateProductionOrderPrepressCommand.PlateInput toPlateInput(PlateRequest p) {
         return new UpdateProductionOrderPrepressCommand.PlateInput(
-                p.plateId(), p.colors(), p.plateTypeId(), p.quantity(), p.cavities(), p.surplus(),
+                p.plateId(), p.colors(), p.plateTypeId(), p.quantity(), p.cavities(),
+                p.sheetWidthCm(), p.sheetHeightCm(), p.printMachineId(), p.surplus(),
                 p.platesCount(), p.detail(), p.observation(), p.manualEntry(), p.plateSupply(),
                 p.plateReplacement(), p.replacementQuantity(), p.plateName(), p.plateSize(), p.platePrice()
         );
@@ -1039,7 +1352,8 @@ public class ProductionOrderController {
                 request.completed(), toOperatorCommands(request.operators()), request.operatorUserId(),
                 request.discountType(), request.discountValue(), rows,
                 toMachineUsages(request.machineUsages()), request.plannedMakereadyQuantity(),
-                toOutsourcedCommand(request.outsourcedPricing())
+                toOutsourcedCommand(request.outsourcedPricing()),
+                toOutsourcedItemUsages(request.outsourcedItemUsages())
         );
     }
 
@@ -1064,7 +1378,8 @@ public class ProductionOrderController {
                 toMachineUsages(request.machineUsages()),
                 prints,
                 request.plannedMakereadyQuantity(),
-                toOutsourcedCommand(request.outsourcedPricing())
+                toOutsourcedCommand(request.outsourcedPricing()),
+                toOutsourcedItemUsages(request.outsourcedItemUsages())
         );
     }
 
@@ -1082,8 +1397,13 @@ public class ProductionOrderController {
     private static UpdateProductionOrderPrintingCommand.PrintEntryInput toPrintEntryInput(PrintEntryRequest e) {
         return new UpdateProductionOrderPrintingCommand.PrintEntryInput(
                 e.printEntryId(), e.shotsInkCount(), e.shotsInks(), e.reverseInkCount(), e.reverseInks(),
-                e.basicFlipType(), e.basicThousandRateId(), e.pantoneFlipType(),
-                e.clientSuppliesPantoneInk(), e.pantoneInkChargePrice(), e.pantoneThousandRateId()
+                e.basicFlipType(), e.basicThousandRateId(),
+                e.basicRatePrice(), e.basicRateGripperFlipPrice(), e.basicRateSquareFlipPrice(),
+                e.basicCalculatedThousands(), e.basicPrintingPrice(),
+                e.pantoneFlipType(), e.clientSuppliesPantoneInk(), e.pantoneInkChargePrice(),
+                e.pantoneThousandRateId(),
+                e.pantoneRatePrice(), e.pantoneRateGripperFlipPrice(), e.pantoneRateSquareFlipPrice(),
+                e.pantoneCalculatedThousands(), e.pantonePrintingPrice()
         );
     }
 
@@ -1096,7 +1416,8 @@ public class ProductionOrderController {
                 toOperatorCommands(request.operators()), request.operatorUserId(),
                 request.discountType(), request.discountValue(), records,
                 toMachineUsages(request.machineUsages()), request.plannedWastePercentage(),
-                toOutsourcedCommand(request.outsourcedPricing())
+                toOutsourcedCommand(request.outsourcedPricing()),
+                toOutsourcedItemUsages(request.outsourcedItemUsages())
         );
     }
 
@@ -1115,7 +1436,10 @@ public class ProductionOrderController {
             PostpressLineRequest l
     ) {
         return new UpdateProductionOrderPostpressCommand.PostpressLineInput(
-                l.lineId(), l.catalogItemId(), l.source(), l.areaFactor(), l.goodSizes(),
+                l.lineId(), l.catalogItemId(), l.source(),
+                l.valuePerCm2(), l.minCost(),
+                l.areaFactor(), l.goodSizes(),
+                l.calculatedPrice(), l.chargedPrice(),
                 l.positive(), l.cliche()
         );
     }
@@ -1142,7 +1466,8 @@ public class ProductionOrderController {
             String abonosNumber,
             java.math.BigDecimal quotedPrice
     ) {
-        return ProductionOrderResponse.from(
+        // Cabecera de tabla + tercerización. Sin placas/corte/impresión/postprensa.
+        return ProductionOrderResponse.fromListItem(
                 order,
                 cantidadDisponible,
                 linkedOrder == null ? null : linkedOrder.getCustomerOrderId(),
@@ -1198,6 +1523,25 @@ public class ProductionOrderController {
         return rows.stream().map(ProductionOrderController::toOutsourcedCommand).toList();
     }
 
+    private static List<OutsourcedFulfillmentCycleCommand> toFulfillmentCycleCommands(
+            List<OutsourcedFulfillmentCycleRequest> rows
+    ) {
+        if (rows == null) {
+            return List.of();
+        }
+        return rows.stream()
+                .map(row -> new OutsourcedFulfillmentCycleCommand(
+                        row.stage(),
+                        row.sentAt(),
+                        row.sentDescription(),
+                        row.expectedReturnAt(),
+                        row.receivedAt(),
+                        row.receivedByUserId(),
+                        row.fulfillmentStatus()
+                ))
+                .toList();
+    }
+
     private static List<MachineUsageInput> toMachineUsages(List<MachineUsageRequest> machines) {
         if (machines == null) {
             return null;
@@ -1206,7 +1550,31 @@ public class ProductionOrderController {
                 .map(machine -> new MachineUsageInput(
                         machine.machineId(),
                         machine.estimatedSetupMinutes(),
-                        machine.estimatedRunMinutes()
+                        machine.estimatedRunMinutes(),
+                        machine.plateId(),
+                        machine.catalogItemId(),
+                        machine.catalogItemNameSnapshot(),
+                        machine.plannedWastePercentage()
+                ))
+                .toList();
+    }
+
+    private static List<OutsourcedItemUsageInput> toOutsourcedItemUsages(
+            List<ProductionOrderRequests.OutsourcedItemUsageRequest> rows
+    ) {
+        if (rows == null) {
+            return null;
+        }
+        return rows.stream()
+                .map(row -> new OutsourcedItemUsageInput(
+                        row.plateId(),
+                        row.catalogItemId(),
+                        row.catalogItemNameSnapshot(),
+                        row.supplierId(),
+                        row.supplierName(),
+                        row.vendorCost(),
+                        row.markupPercent(),
+                        row.sellPrice()
                 ))
                 .toList();
     }

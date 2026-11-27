@@ -23,6 +23,12 @@ public interface ProductionOrderRepositoryPort {
     ProductionOrder saveRoot(ProductionOrder productionOrder);
 
     /**
+     * Reemplaza únicamente {@code outsourced_stages} (p. ej. cierre admin →
+     * {@code COMPLETED} / Finalizado proveedor) sin tocar el resto del agregado.
+     */
+    ProductionOrder replaceOutsourcedStages(ProductionOrder productionOrder);
+
+    /**
      * Carga el agregado completo (preprensa, cobro, operadores, descuentos,
      * planchas, corte, impresión y postprensa).
      */

@@ -1372,6 +1372,9 @@ CREATE TABLE indicolors.production_orders (
     -- Posición de trabajo de la orden completa (1 = siguiente). La heredan todas las etapas.
     priority_rank                    INTEGER                     NOT NULL,
 
+    -- Congela estimado/precio al aprobar (1er IN_PROGRESS*)
+    estimates_frozen_at              TIMESTAMP WITHOUT TIME ZONE,
+
     status                           CHARACTER VARYING(30)       NOT NULL DEFAULT 'PENDING',
     state                            BOOLEAN                     NOT NULL DEFAULT TRUE,
     created_at                       TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
@@ -1430,6 +1433,9 @@ COMMENT ON COLUMN indicolors.production_orders.finishing_processes_completed_at 
 COMMENT ON COLUMN indicolors.production_orders.client_supplies_paper_default IS 'Valor por defecto del paso Corte de papel: True=el cliente suministra el papel';
 COMMENT ON COLUMN indicolors.production_orders.rounding_margin IS 'Margen de redondeo aplicado en los cálculos del paso de Corte de papel';
 COMMENT ON COLUMN indicolors.production_orders.priority_rank IS 'Posición de trabajo de la orden completa. 1 es la siguiente en todas las etapas. La define el administrador; el operador la consulta.';
+COMMENT ON COLUMN indicolors.production_orders.estimates_frozen_at IS
+    'Momento en que se congeló el baseline de costos/precio al pasar por primera vez a IN_PROGRESS*. '
+    'NULL = cotización aún editable para comparación estimada.';
 COMMENT ON COLUMN indicolors.production_orders.status IS
     'Estado de planta (wire canónico: PENDING|UNDER_REVIEW|PAUSED|IN_PROGRESS|IN_PROGRESS_*|COMPLETED|ANULADA). '
     'COMPLETED (Finalizada) cuando Estación cumple el cupo de todas las etapas '
@@ -1733,6 +1739,10 @@ CREATE TABLE indicolors.production_order_plates (
     plate_size                CHARACTER VARYING(30),
     plate_price               NUMERIC(12,2),
 
+    sheet_width_cm            NUMERIC(10,2),
+    sheet_height_cm           NUMERIC(10,2),
+    print_machine_id          CHARACTER VARYING(64),
+
     quantity                  INTEGER                     NOT NULL,
     cavities                  SMALLINT,
     good_sizes                INTEGER,
@@ -1755,12 +1765,15 @@ CREATE TABLE indicolors.production_order_plates (
     CONSTRAINT production_order_plates_company_fk FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
     CONSTRAINT production_order_plates_order_fk FOREIGN KEY (production_order_id) REFERENCES indicolors.production_orders (production_order_id) ON DELETE CASCADE,
     CONSTRAINT production_order_plates_plate_type_fk FOREIGN KEY (plate_type_id) REFERENCES indicolors.plate_types (plate_type_id),
-    CONSTRAINT production_order_plates_quantity_check CHECK (quantity > 0)
+    CONSTRAINT production_order_plates_quantity_check CHECK (quantity > 0),
+    CONSTRAINT production_order_plates_sheet_width_cm_check CHECK (sheet_width_cm IS NULL OR sheet_width_cm > 0),
+    CONSTRAINT production_order_plates_sheet_height_cm_check CHECK (sheet_height_cm IS NULL OR sheet_height_cm > 0)
 );
 
 CREATE INDEX idx_production_order_plates_company_id ON indicolors.production_order_plates (company_id);
 CREATE INDEX idx_production_order_plates_order_id ON indicolors.production_order_plates (production_order_id);
 CREATE INDEX idx_production_order_plates_plate_type_id ON indicolors.production_order_plates (plate_type_id);
+CREATE INDEX idx_production_order_plates_print_machine_id ON indicolors.production_order_plates (print_machine_id);
 
 COMMENT ON TABLE indicolors.production_order_plates IS 'Planchas configuradas en Preprensa, 0..N por Orden de Producción';
 
@@ -1772,6 +1785,9 @@ COMMENT ON COLUMN indicolors.production_order_plates.plate_type_id IS 'Identific
 COMMENT ON COLUMN indicolors.production_order_plates.plate_name IS 'Snapshot del nombre del tipo de plancha al momento de guardar';
 COMMENT ON COLUMN indicolors.production_order_plates.plate_size IS 'Snapshot de la medida del tipo de plancha al momento de guardar';
 COMMENT ON COLUMN indicolors.production_order_plates.plate_price IS 'Snapshot del precio del tipo de plancha al momento de guardar';
+COMMENT ON COLUMN indicolors.production_order_plates.sheet_width_cm IS 'Ancho del tamaño de papel que entra a la máquina (cm)';
+COMMENT ON COLUMN indicolors.production_order_plates.sheet_height_cm IS 'Alto del tamaño de papel que entra a la máquina (cm)';
+COMMENT ON COLUMN indicolors.production_order_plates.print_machine_id IS 'Máquina de impresión elegida para el registro de planchas (FK al catálogo de máquinas). NULL solo en registros antiguos.';
 COMMENT ON COLUMN indicolors.production_order_plates.quantity IS 'Cantidad solicitada para la plancha';
 COMMENT ON COLUMN indicolors.production_order_plates.cavities IS 'Cantidad de cavidades del troquel/plancha';
 COMMENT ON COLUMN indicolors.production_order_plates.good_sizes IS 'Calculado en servidor = quantity / cavities';
@@ -1898,7 +1914,7 @@ GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_paper_rows TO indicolo
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.production_order_paper_rows TO indicolors_app;
 
 -- ============================================
--- 31.1 PAPER_REMNANTS (remanentes; status default PENDING; state legacy sync con AVAILABLE)
+-- 31.1 PAPER_REMNANTS (remanentes; status sync con corte de papel; state legacy sync con AVAILABLE)
 -- ============================================
 CREATE TABLE indicolors.paper_remnants (
     paper_remnant_id             CHARACTER VARYING(64)       NOT NULL DEFAULT gen_random_uuid()::text,
@@ -1968,7 +1984,9 @@ COMMENT ON COLUMN indicolors.paper_remnants.source_paper_row_id IS 'Fila de cort
 COMMENT ON COLUMN indicolors.paper_remnants.entry_date IS 'Fecha de ingreso del remanente';
 COMMENT ON COLUMN indicolors.paper_remnants.note IS 'Nota libre';
 COMMENT ON COLUMN indicolors.paper_remnants.status IS
-    'Estado del remanente (alineado a OP). Alta sin OP → PENDING. COMPLETED de OP → AVAILABLE. INACTIVE = baja manual.';
+    'Estado del remanente (alineado a corte de papel de la OP origen, no al status global). '
+    'Planta: PENDING / IN_PROGRESS_CUTTING / AVAILABLE. Tercerizado: PENDING / IN_PROGRESS / AVAILABLE. '
+    'Alta sin OP → PENDING. OP ANULADA → ANULADA. INACTIVE = baja manual (el sync no la sobrescribe).';
 COMMENT ON COLUMN indicolors.paper_remnants.state IS
     'Legacy: true si status=AVAILABLE (usable en corte); se mantiene sincronizado con status.';
 
@@ -2308,6 +2326,76 @@ GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_outsourced_stages TO i
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.production_order_outsourced_stages TO indicolors_app;
 
 -- ============================================
+-- 35.1 PRODUCTION_ORDER_OUTSOURCED_ITEM_USAGES
+-- Tercerización por plancha (preprensa/corte/impresión) o plancha × ítem (terminados/acabados).
+-- Varios ítems pueden compartir el mismo proveedor con costo/markup independientes.
+-- En preprensa/corte/impresión: una fila por plancha (catalog_item_id = '__plate__').
+-- El agregado por etapa sigue en production_order_outsourced_stages.
+-- ============================================
+CREATE TABLE indicolors.production_order_outsourced_item_usages (
+    production_order_outsourced_item_usage_id CHARACTER VARYING(64)       NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id                                CHARACTER VARYING(64)       NOT NULL,
+    production_order_id                       CHARACTER VARYING(64)       NOT NULL,
+    phase                                     CHARACTER VARYING(20)       NOT NULL,
+    plate_id                                  CHARACTER VARYING(64)       NOT NULL,
+    catalog_item_id                           CHARACTER VARYING(64)       NOT NULL,
+    catalog_item_name_snapshot                CHARACTER VARYING(150),
+    supplier_id                               CHARACTER VARYING(64)       NOT NULL,
+    supplier_name                             CHARACTER VARYING(200),
+    vendor_cost                               NUMERIC(14,2)               NOT NULL DEFAULT 0,
+    markup_percent                            NUMERIC(8,2)                NOT NULL DEFAULT 0,
+    sell_price                                NUMERIC(14,2)               NOT NULL DEFAULT 0,
+    created_at                                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    updated_at                                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+
+    CONSTRAINT production_order_outsourced_item_usages_pkey
+        PRIMARY KEY (production_order_outsourced_item_usage_id),
+    CONSTRAINT production_order_outsourced_item_usages_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT production_order_outsourced_item_usages_order_fk
+        FOREIGN KEY (production_order_id) REFERENCES indicolors.production_orders (production_order_id) ON DELETE CASCADE,
+    CONSTRAINT production_order_outsourced_item_usages_phase_check
+        CHECK (phase IN ('preprensa', 'corte-papel', 'impresion', 'terminados', 'acabados')),
+    CONSTRAINT production_order_outsourced_item_usages_vendor_cost_check CHECK (vendor_cost >= 0),
+    CONSTRAINT production_order_outsourced_item_usages_markup_check CHECK (markup_percent >= 0),
+    CONSTRAINT production_order_outsourced_item_usages_sell_price_check CHECK (sell_price >= 0)
+);
+
+CREATE UNIQUE INDEX uq_production_order_outsourced_item_usage_slot
+    ON indicolors.production_order_outsourced_item_usages (production_order_id, phase, plate_id, catalog_item_id);
+
+CREATE INDEX idx_production_order_outsourced_item_usages_company_id
+    ON indicolors.production_order_outsourced_item_usages (company_id);
+CREATE INDEX idx_production_order_outsourced_item_usages_order_id
+    ON indicolors.production_order_outsourced_item_usages (production_order_id);
+CREATE INDEX idx_production_order_outsourced_item_usages_phase
+    ON indicolors.production_order_outsourced_item_usages (production_order_id, phase);
+CREATE INDEX idx_production_order_outsourced_item_usages_plate
+    ON indicolors.production_order_outsourced_item_usages (production_order_id, phase, plate_id);
+
+COMMENT ON TABLE indicolors.production_order_outsourced_item_usages IS
+    'Tercerización cotizada por plancha (preprensa/corte/impresión) o plancha×ítem (terminados/acabados). El cobro agregado vive en production_order_outsourced_stages.';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.phase IS
+    'preprensa|corte-papel|impresion|terminados|acabados (mismo dominio que machine_usage.phase)';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.plate_id IS
+    'Plancha / corteRowKey (también en preprensa, corte e impresión)';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.catalog_item_id IS
+    'Id de catálogo del terminado/acabado, o ''__plate__'' cuando el slot es solo por plancha';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.catalog_item_name_snapshot IS
+    'Etiqueta UI del ítem al cotizar (plancha · nombre)';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.supplier_id IS
+    'Id del proveedor en directorio';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.vendor_cost IS
+    'Costo pactado con el proveedor para este ítem (COP)';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.markup_percent IS
+    'Markup % sobre vendor_cost';
+COMMENT ON COLUMN indicolors.production_order_outsourced_item_usages.sell_price IS
+    'Cobro al cliente del ítem = vendor_cost × (1 + markup_percent/100)';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_outsourced_item_usages TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.production_order_outsourced_item_usages TO indicolors_app;
+
+-- ============================================
 -- MÓDULO ESTACIÓN — Bitácora operativa de planta
 -- Ver: PROMPT_BASE_DATOS_ESTACION_COMPLETO.md
 -- ============================================
@@ -2562,11 +2650,12 @@ CREATE INDEX idx_station_order_progress_company
     ON indicolors.station_order_progress (company_id, cantidad_disponible);
 
 COMMENT ON TABLE indicolors.station_order_progress IS
-    'Agregado de cantidad disponible para entrega comercial por OP. cantidad_disponible = MIN(unidades procesadas por proceso real de la OP); no resta pedidos OPE. Se recalcula en la misma transacción que inserta avance_unidades.';
+    'Agregado de cantidad disponible para entrega comercial por OP. cantidad_disponible = MIN(unidades procesadas por proceso real de la OP); no resta pedidos OPE. Se recalcula en escrituras (AVANCE, tercerización, cierre), no en GET.';
 
 COMMENT ON COLUMN indicolors.station_order_progress.company_id IS 'Empresa dueña del registro (multi-tenant)';
 COMMENT ON COLUMN indicolors.station_order_progress.production_order_id IS 'OP (PK; una fila por orden)';
-COMMENT ON COLUMN indicolors.station_order_progress.cantidad_disponible IS 'Unidades disponibles para pedidos comerciales (≥ 0)';
+COMMENT ON COLUMN indicolors.station_order_progress.cantidad_disponible IS
+    'Unidades disponibles para pedidos comerciales (≥ 0). GET /list y GET /get leen este valor persistido.';
 COMMENT ON COLUMN indicolors.station_order_progress.updated_at IS 'Última actualización del agregado';
 
 GRANT ALL PRIVILEGES ON TABLE indicolors.station_order_progress TO indicolors_owner;
@@ -3875,7 +3964,7 @@ CREATE TABLE indicolors.machines (
     machine_id                 CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
     company_id                 CHARACTER VARYING(64)  NOT NULL,
     name                       CHARACTER VARYING(150) NOT NULL,
-    machine_type               CHARACTER VARYING(20)  NOT NULL,
+    machine_type               CHARACTER VARYING(32)  NOT NULL,
     manufacturer               CHARACTER VARYING(150),
     model                      CHARACTER VARYING(150),
     purchase_cost              NUMERIC(14,2)           NOT NULL,
@@ -3897,19 +3986,63 @@ CREATE TABLE indicolors.machines (
     state                      BOOLEAN                 NOT NULL DEFAULT TRUE,
     creation_date              DATE                    NOT NULL DEFAULT CURRENT_DATE,
     updated_at                 TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    ink_zones                  INTEGER,
+    usable_width_mm            NUMERIC(10,3),
+    max_sheet_width_mm         NUMERIC(10,2),
+    max_sheet_height_mm        NUMERIC(10,2),
+    min_sheet_width_mm         NUMERIC(10,2),
+    min_sheet_height_mm        NUMERIC(10,2),
     CONSTRAINT machines_pkey PRIMARY KEY (machine_id),
     CONSTRAINT machines_company_fk
         FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
     CONSTRAINT machines_name_company_unique UNIQUE (company_id, name),
     CONSTRAINT machines_machine_type_check
-        CHECK (machine_type IN ('preprensa','corte-papel','impresion','terminados','acabados')),
+        CHECK (machine_type IN (
+            'preprensa',
+            'corte-papel',
+            'impresion',
+            'impresion-preajuste',
+            'terminados',
+            'acabados'
+        )),
     CONSTRAINT machines_purchase_cost_check CHECK (purchase_cost >= 0),
     CONSTRAINT machines_useful_life_years_check CHECK (useful_life_years > 0),
     CONSTRAINT machines_annual_maintenance_cost_check CHECK (annual_maintenance_cost >= 0),
     CONSTRAINT machines_monthly_operator_cost_check CHECK (monthly_operator_cost >= 0),
     CONSTRAINT machines_energy_cost_per_hour_check CHECK (energy_cost_per_hour >= 0),
     CONSTRAINT machines_productive_hours_per_year_check CHECK (productive_hours_per_year > 0),
-    CONSTRAINT machines_setup_minutes_check CHECK (setup_minutes >= 0)
+    CONSTRAINT machines_setup_minutes_check CHECK (setup_minutes >= 0),
+    CONSTRAINT machines_ink_zones_ck CHECK (ink_zones IS NULL OR ink_zones >= 1),
+    CONSTRAINT machines_usable_width_mm_ck CHECK (usable_width_mm IS NULL OR usable_width_mm > 0),
+    CONSTRAINT machines_cpc_geometry_ck CHECK (
+        (machine_type = 'impresion-preajuste' AND ink_zones IS NOT NULL AND usable_width_mm IS NOT NULL)
+        OR (machine_type <> 'impresion-preajuste' AND ink_zones IS NULL AND usable_width_mm IS NULL)
+    ),
+    CONSTRAINT machines_sheet_limits_positive_ck CHECK (
+        (max_sheet_width_mm  IS NULL OR max_sheet_width_mm  > 0)
+        AND (max_sheet_height_mm IS NULL OR max_sheet_height_mm > 0)
+        AND (min_sheet_width_mm  IS NULL OR min_sheet_width_mm  > 0)
+        AND (min_sheet_height_mm IS NULL OR min_sheet_height_mm > 0)
+    ),
+    CONSTRAINT machines_sheet_limits_pair_ck CHECK (
+        ((max_sheet_width_mm IS NULL) = (max_sheet_height_mm IS NULL))
+        AND ((min_sheet_width_mm IS NULL) = (min_sheet_height_mm IS NULL))
+    ),
+    CONSTRAINT machines_sheet_limits_order_ck CHECK (
+        max_sheet_width_mm IS NULL
+        OR min_sheet_width_mm IS NULL
+        OR (
+            LEAST(min_sheet_width_mm, min_sheet_height_mm) <= LEAST(max_sheet_width_mm, max_sheet_height_mm)
+            AND GREATEST(min_sheet_width_mm, min_sheet_height_mm) <= GREATEST(max_sheet_width_mm, max_sheet_height_mm)
+        )
+    ),
+    CONSTRAINT machines_sheet_limits_type_ck CHECK (
+        machine_type IN ('impresion', 'impresion-preajuste')
+        OR (
+            max_sheet_width_mm IS NULL AND max_sheet_height_mm IS NULL
+            AND min_sheet_width_mm IS NULL AND min_sheet_height_mm IS NULL
+        )
+    )
 );
 
 CREATE INDEX idx_machines_company_id ON indicolors.machines (company_id);
@@ -3917,15 +4050,16 @@ CREATE INDEX idx_machines_machine_type ON indicolors.machines (machine_type);
 CREATE INDEX idx_machines_state ON indicolors.machines (state);
 CREATE INDEX idx_machines_company_state ON indicolors.machines (company_id, state);
 CREATE INDEX idx_machines_company_type_state ON indicolors.machines (company_id, machine_type, state);
+-- Una sola preferida por compañía y grupo: impresion e impresion-preajuste (CPC) cuentan como el mismo tipo.
 CREATE UNIQUE INDEX idx_machines_preferred_unique
-    ON indicolors.machines (company_id, machine_type)
+    ON indicolors.machines (company_id, (CASE WHEN machine_type IN ('impresion', 'impresion-preajuste') THEN 'impresion' ELSE machine_type END))
     WHERE preferred = TRUE;
 
 COMMENT ON TABLE indicolors.machines IS 'Catálogo de máquinas por compañía, con costo/hora calculado (depreciación + mantenimiento + operario + energía, sobre horas productivas reales), usado para costear cada fase de una Orden de Producción';
 COMMENT ON COLUMN indicolors.machines.machine_id IS 'Identificador único de la máquina';
 COMMENT ON COLUMN indicolors.machines.company_id IS 'Identificador de la empresa dueña de la máquina';
 COMMENT ON COLUMN indicolors.machines.name IS 'Nombre/identificador de la máquina (ej. Offset Heidelberg 4 colores)';
-COMMENT ON COLUMN indicolors.machines.machine_type IS 'Fase de la Orden de Producción a la que pertenece: preprensa|corte-papel|impresion|terminados|acabados (mismo dominio que station_operation_events.phase)';
+COMMENT ON COLUMN indicolors.machines.machine_type IS 'Tipo: preprensa|corte-papel|impresion|impresion-preajuste (subetapa CPC)|terminados|acabados. Solo los 5 primeros alimentan machine_usage de OP.';
 COMMENT ON COLUMN indicolors.machines.manufacturer IS 'Fabricante de la máquina (opcional)';
 COMMENT ON COLUMN indicolors.machines.model IS 'Modelo de la máquina (opcional)';
 COMMENT ON COLUMN indicolors.machines.purchase_cost IS 'Costo de adquisición de la máquina';
@@ -3936,15 +4070,26 @@ COMMENT ON COLUMN indicolors.machines.energy_cost_per_hour IS 'Costo de energía
 COMMENT ON COLUMN indicolors.machines.productive_hours_per_year IS 'Horas REALES de producción al año (descontando mantenimiento, montajes y tiempos muertos); NO son horas de calendario laboral. Usar este dato mal es el error más común del sector y subestima el costo real';
 COMMENT ON COLUMN indicolors.machines.cost_per_hour IS 'Costo/hora calculado automáticamente: ((costo de compra / vida útil) + mantenimiento anual + (costo mensual operario * 12)) / horas productivas al año + energía por hora';
 COMMENT ON COLUMN indicolors.machines.setup_minutes IS 'Minutos de arranque/calibración por defecto al cotizar la máquina en una OP';
-COMMENT ON COLUMN indicolors.machines.preferred IS 'True=máquina preferida de la fase (solo una por company_id + machine_type); se precarga al crear OP';
+COMMENT ON COLUMN indicolors.machines.preferred IS 'True=máquina preferida de la fase (solo una por company_id y tipo; impresion e impresion-preajuste comparten la misma preferida); se precarga al crear OP';
 COMMENT ON COLUMN indicolors.machines.state IS 'True=Activa, False=Inactiva';
 COMMENT ON COLUMN indicolors.machines.creation_date IS 'Fecha de registro de la máquina en el sistema';
 COMMENT ON COLUMN indicolors.machines.updated_at IS 'Fecha y hora de la última actualización del registro';
+COMMENT ON COLUMN indicolors.machines.ink_zones IS 'Zonas de tintero CPC. Obligatorio si machine_type=impresion-preajuste (p. ej. GTO VP 52 = 16).';
+COMMENT ON COLUMN indicolors.machines.usable_width_mm IS 'Ancho útil de impresión en mm para CPC. Obligatorio si machine_type=impresion-preajuste (GTO VP 52 = 520).';
+COMMENT ON COLUMN indicolors.machines.max_sheet_width_mm  IS 'Hoja máxima: ancho (mm). Solo máquinas de impresión; opcional, va junto con max_sheet_height_mm.';
+COMMENT ON COLUMN indicolors.machines.max_sheet_height_mm IS 'Hoja máxima: alto (mm). Solo máquinas de impresión; opcional, va junto con max_sheet_width_mm.';
+COMMENT ON COLUMN indicolors.machines.min_sheet_width_mm  IS 'Hoja mínima: ancho (mm). Solo máquinas de impresión; opcional, va junto con min_sheet_height_mm.';
+COMMENT ON COLUMN indicolors.machines.min_sheet_height_mm IS 'Hoja mínima: alto (mm). Solo máquinas de impresión; opcional, va junto con min_sheet_width_mm.';
+
+-- Máquina de impresión de cada registro de planchas (sin ON DELETE: una máquina referenciada no se borra).
+ALTER TABLE indicolors.production_order_plates
+    ADD CONSTRAINT production_order_plates_print_machine_fk
+        FOREIGN KEY (print_machine_id) REFERENCES indicolors.machines (machine_id);
 
 GRANT ALL PRIVILEGES ON TABLE indicolors.machines TO indicolors_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.machines TO indicolors_app;
 
--- 50.0 DATOS SEMILLA MÁQUINAS (company-seed-001), una preferida por fase
+-- 50.0 DATOS SEMILLA MÁQUINAS (company-seed-001), una preferida por fase + CPC GTO VP 52
 INSERT INTO indicolors.machines (
     machine_id,
     company_id,
@@ -3961,7 +4106,9 @@ INSERT INTO indicolors.machines (
     setup_minutes,
     preferred,
     state,
-    creation_date
+    creation_date,
+    ink_zones,
+    usable_width_mm
 ) VALUES
     (
         'machine-seed-preprensa-001',
@@ -3979,7 +4126,9 @@ INSERT INTO indicolors.machines (
         20,
         TRUE,
         TRUE,
-        CURRENT_DATE
+        CURRENT_DATE,
+        NULL,
+        NULL
     ),
     (
         'machine-seed-corte-001',
@@ -3997,7 +4146,9 @@ INSERT INTO indicolors.machines (
         10,
         TRUE,
         TRUE,
-        CURRENT_DATE
+        CURRENT_DATE,
+        NULL,
+        NULL
     ),
     (
         '814ad646-c4fe-42fa-9f13-4a44823e6bee',
@@ -4015,7 +4166,29 @@ INSERT INTO indicolors.machines (
         15,
         TRUE,
         TRUE,
-        CURRENT_DATE
+        CURRENT_DATE,
+        NULL,
+        NULL
+    ),
+    (
+        'machine-seed-impresion-preajuste-001',
+        'company-seed-001',
+        'Heidelberg GTO VP 52 (36 × 52 cm)',
+        'impresion-preajuste',
+        'Heidelberg',
+        'GTO VP 52',
+        45000000.00,
+        10.00,
+        1200000.00,
+        0.00,
+        2000.00,
+        1600.00,
+        10,
+        FALSE,
+        TRUE,
+        CURRENT_DATE,
+        16,
+        520
     ),
     (
         'machine-seed-terminados-001',
@@ -4033,7 +4206,9 @@ INSERT INTO indicolors.machines (
         5,
         TRUE,
         TRUE,
-        CURRENT_DATE
+        CURRENT_DATE,
+        NULL,
+        NULL
     ),
     (
         'machine-seed-acabados-001',
@@ -4051,7 +4226,9 @@ INSERT INTO indicolors.machines (
         5,
         TRUE,
         TRUE,
-        CURRENT_DATE
+        CURRENT_DATE,
+        NULL,
+        NULL
     )
 ON CONFLICT (machine_id) DO NOTHING;
 
@@ -4149,6 +4326,9 @@ CREATE TABLE indicolors.production_order_machine_usage (
     company_id                        CHARACTER VARYING(64)       NOT NULL,
     production_order_id               CHARACTER VARYING(64)       NOT NULL,
     phase                              CHARACTER VARYING(20)       NOT NULL,
+    plate_id                          CHARACTER VARYING(64),
+    catalog_item_id                   CHARACTER VARYING(64),
+    catalog_item_name_snapshot        CHARACTER VARYING(150),
     machine_id                        CHARACTER VARYING(64)       NOT NULL,
     machine_name_snapshot             CHARACTER VARYING(150)      NOT NULL,
     cost_per_hour_snapshot            NUMERIC(12,2)               NOT NULL,
@@ -4165,11 +4345,10 @@ CREATE TABLE indicolors.production_order_machine_usage (
             ELSE ((COALESCE(actual_setup_minutes, 0) + COALESCE(actual_run_minutes, 0)) / 60.0) * cost_per_hour_snapshot
         END
     ) STORED,
+    planned_waste_percentage          NUMERIC(8,2),
     created_at                        TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
     updated_at                        TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
     CONSTRAINT production_order_machine_usage_pkey PRIMARY KEY (production_order_machine_usage_id),
-    CONSTRAINT production_order_machine_usage_order_phase_machine_unique
-        UNIQUE (production_order_id, phase, machine_id),
     CONSTRAINT production_order_machine_usage_company_fk
         FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
     CONSTRAINT production_order_machine_usage_order_fk
@@ -4181,19 +4360,35 @@ CREATE TABLE indicolors.production_order_machine_usage (
     CONSTRAINT production_order_machine_usage_estimated_setup_check CHECK (estimated_setup_minutes >= 0),
     CONSTRAINT production_order_machine_usage_estimated_run_check CHECK (estimated_run_minutes >= 0),
     CONSTRAINT production_order_machine_usage_actual_setup_check CHECK (actual_setup_minutes IS NULL OR actual_setup_minutes >= 0),
-    CONSTRAINT production_order_machine_usage_actual_run_check CHECK (actual_run_minutes IS NULL OR actual_run_minutes >= 0)
+    CONSTRAINT production_order_machine_usage_actual_run_check CHECK (actual_run_minutes IS NULL OR actual_run_minutes >= 0),
+    CONSTRAINT production_order_machine_usage_planned_waste_check
+        CHECK (planned_waste_percentage IS NULL OR planned_waste_percentage >= 0)
 );
+
+CREATE UNIQUE INDEX uq_production_order_machine_usage_item_slot
+    ON indicolors.production_order_machine_usage (production_order_id, phase, plate_id, catalog_item_id)
+    WHERE plate_id IS NOT NULL AND catalog_item_id IS NOT NULL;
+
+CREATE UNIQUE INDEX uq_production_order_machine_usage_phase_machine
+    ON indicolors.production_order_machine_usage (production_order_id, phase, machine_id)
+    WHERE plate_id IS NULL AND catalog_item_id IS NULL;
 
 CREATE INDEX idx_production_order_machine_usage_company_id ON indicolors.production_order_machine_usage (company_id);
 CREATE INDEX idx_production_order_machine_usage_order_id ON indicolors.production_order_machine_usage (production_order_id);
 CREATE INDEX idx_production_order_machine_usage_machine_id ON indicolors.production_order_machine_usage (machine_id);
 CREATE INDEX idx_production_order_machine_usage_phase ON indicolors.production_order_machine_usage (production_order_id, phase);
+CREATE INDEX idx_production_order_machine_usage_plate
+    ON indicolors.production_order_machine_usage (production_order_id, phase, plate_id)
+    WHERE plate_id IS NOT NULL;
 
 COMMENT ON TABLE indicolors.production_order_machine_usage IS 'Uso de máquina por fase de una Orden de Producción (estimado al cotizar, real al cerrar la fase). Esta es la tabla que faltaba para dejar de costear solo por cantidad solicitada + material, y sí cargar el costo fijo real de la máquina en cada operación';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.production_order_machine_usage_id IS 'Identificador único del registro de uso de máquina';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.company_id IS 'Identificador de la empresa dueña del registro';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.production_order_id IS 'Identificador de la Orden de Producción a la que pertenece';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.phase IS 'Fase del wizard en la que se usó la máquina (mismo dominio que station_operation_events.phase)';
+COMMENT ON COLUMN indicolors.production_order_machine_usage.plate_id IS 'Plancha / corteRowKey del postpress (terminados/acabados). NULL en preprensa, corte e impresión.';
+COMMENT ON COLUMN indicolors.production_order_machine_usage.catalog_item_id IS 'Id de catálogo del terminado u operación de acabado. NULL fuera de esas fases.';
+COMMENT ON COLUMN indicolors.production_order_machine_usage.catalog_item_name_snapshot IS 'Nombre del terminado/acabado al cotizar (solo UI / trazabilidad).';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.machine_id IS 'Identificador de la máquina usada (FK a machines)';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.machine_name_snapshot IS 'Snapshot del nombre de la máquina al momento de guardar';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.cost_per_hour_snapshot IS 'Snapshot del costo/hora de la máquina al momento de guardar; no debe recalcularse si luego cambia la tarifa de la máquina, para no alterar el costo histórico de la OP';
@@ -4203,6 +4398,7 @@ COMMENT ON COLUMN indicolors.production_order_machine_usage.estimated_machine_co
 COMMENT ON COLUMN indicolors.production_order_machine_usage.actual_setup_minutes IS 'Minutos reales de arranque, capturados al cerrar la fase en el módulo Estación; NULL hasta que se registre';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.actual_run_minutes IS 'Minutos reales de producción, capturados al cerrar la fase; NULL hasta que se registre';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.actual_machine_cost IS 'Costo de máquina real, calculado automáticamente igual que el estimado pero con minutos reales; NULL mientras no se haya capturado ningún dato real';
+COMMENT ON COLUMN indicolors.production_order_machine_usage.planned_waste_percentage IS 'Merma esperada (%) del slot. En terminados/acabados es por plancha×ítem; NULL fuera de esas fases o si no se cotizó.';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.created_at IS 'Fecha y hora de creación del registro';
 COMMENT ON COLUMN indicolors.production_order_machine_usage.updated_at IS 'Fecha y hora de la última actualización del registro';
 
@@ -4303,6 +4499,7 @@ CREATE TABLE indicolors.production_order_cost_summary (
     actual_desperdicio_cost   NUMERIC(14,2)               NOT NULL DEFAULT 0,
     actual_total_cost         NUMERIC(14,2)               NOT NULL DEFAULT 0,
     quoted_price               NUMERIC(14,2),
+    estimates_frozen           BOOLEAN                     NOT NULL DEFAULT FALSE,
     estimated_margin           NUMERIC(14,2) GENERATED ALWAYS AS (
         CASE WHEN quoted_price IS NULL THEN NULL ELSE quoted_price - estimated_total_cost END
     ) STORED,
@@ -4325,24 +4522,32 @@ CREATE TABLE indicolors.production_order_cost_summary (
 CREATE INDEX idx_production_order_cost_summary_company_id ON indicolors.production_order_cost_summary (company_id);
 CREATE INDEX idx_production_order_cost_summary_actual_margin_pct ON indicolors.production_order_cost_summary (company_id, actual_margin_pct);
 
-COMMENT ON TABLE indicolors.production_order_cost_summary IS 'Resumen derivado de costos por Orden de Producción (1:1 con production_orders), recalculado automáticamente por triggers al escribir en paper_rows, prepress_details, postpress_lines, machine_usage o waste_records. Es la fuente para el reporte de Rentabilidad por Orden (costo cotizado vs. costo real, margen real)';
+COMMENT ON TABLE indicolors.production_order_cost_summary IS
+    'Resumen derivado de costos por OP (1:1). Triggers en paper_rows, prepress_details, postpress_lines, '
+    'machine_usage, waste_records y actual_cost_lines. Fuente del reporte de Rentabilidad (estimado vs real). '
+    'Tras estimates_frozen no se reescriben estimated_* ni quoted_price.';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.production_order_id IS 'Identificador de la Orden de Producción (mismo id que production_orders, relación 1:1)';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.company_id IS 'Identificador de la empresa dueña del registro';
-COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_material_cost IS 'Papel + corte + planchas + diseño + terminados/acabados, tomado de las tablas fuente (es el mismo valor que actual_material_cost hasta que el sistema capture consumo real de material distinto al cotizado)';
+COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_material_cost IS
+    'Papel + corte + planchas + diseño + terminados/acabados. Tras estimates_frozen queda fijado al snapshot de aprobación.';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_machine_cost IS 'Suma de production_order_machine_usage.estimated_machine_cost de todas las fases de la OP';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_waste_cost IS 'Suma de planned_cost de todos los registros. El desperdicio aporta 0 porque su planned_quantity es 0';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_merma_cost IS 'Suma de planned_cost donde waste_category es distinto de desperdicio';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_total_cost IS 'estimated_material_cost + estimated_machine_cost + estimated_waste_cost';
-COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_material_cost IS 'Igual a estimated_material_cost (ver comentario de esa columna); se deja separado para permitir a futuro capturar consumo real de material distinto al cotizado sin cambiar el esquema';
+COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_material_cost IS
+    'Si hay production_order_actual_cost_lines: suma quantity×unit_cost; si no, igual al estimado (comportamiento previo).';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_machine_cost IS 'Suma de production_order_machine_usage.actual_machine_cost cuando existe; si una fase aún no tiene dato real, se usa su estimated_machine_cost como mejor aproximación disponible';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_waste_cost IS 'Suma de COALESCE(actual_cost, planned_cost) de todos los registros. Incluye merma real y desperdicio';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_merma_cost IS 'Suma de COALESCE(actual_cost, planned_cost) donde waste_category es distinto de desperdicio';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_desperdicio_cost IS 'Suma de COALESCE(actual_cost, 0) donde waste_category = desperdicio. No entra en el precio cobrado; sí entra en actual_waste_cost y por tanto en actual_total_cost';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_total_cost IS 'actual_material_cost + actual_machine_cost + actual_waste_cost';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.quoted_price IS
-    'Precio final cotizado al cliente (= totalToCharge del panel Cobro). Lo escribe el backend al cotizar '
-    '(no este trigger) y no cambia al registrar desperdicio o retrabajo. '
-    'Fuente de totalToCharge en GET /production-orders/list (sin recalcular el agregado).';
+    'Precio final cotizado al cliente (= totalToCharge del panel Cobro). Lo escribe el backend en PUT de '
+    'etapa/cobro (no este trigger ni GET) y no cambia al registrar desperdicio o retrabajo. '
+    'Fuente de totalToCharge en GET /production-orders/list. GET /get calcula totalToCharge en memoria '
+    'del agregado sin persistir ni sincronizar quoted_price.';
+COMMENT ON COLUMN indicolors.production_order_cost_summary.estimates_frozen IS
+    'TRUE tras freeze: el trigger ya no pisa estimated_* ni quoted_price; actual_material usa líneas reales si existen.';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.estimated_margin IS 'quoted_price - estimated_total_cost; NULL mientras no se conozca quoted_price';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_margin IS 'quoted_price - actual_total_cost; NULL mientras no se conozca quoted_price. Esta es la ganancia neta real de la OP, no el margen que se puso en la cotización';
 COMMENT ON COLUMN indicolors.production_order_cost_summary.actual_margin_pct IS 'Margen real como % del precio cotizado; usado para resaltar en el reporte las órdenes que están dejando pérdida';
@@ -4350,6 +4555,95 @@ COMMENT ON COLUMN indicolors.production_order_cost_summary.updated_at IS 'Fecha 
 
 GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_cost_summary TO indicolors_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.production_order_cost_summary TO indicolors_app;
+
+-- ============================================================================
+-- 50.5.1 BASELINE DE COSTOS ESTIMADOS (snapshot al aprobar cotización)
+-- ============================================================================
+CREATE TABLE indicolors.production_order_cost_baseline_lines (
+    production_order_cost_baseline_line_id CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id                             CHARACTER VARYING(64) NOT NULL,
+    production_order_id                    CHARACTER VARYING(64) NOT NULL,
+    phase                                  CHARACTER VARYING(30) NOT NULL,
+    line_kind                              CHARACTER VARYING(30) NOT NULL,
+    source_ref_id                          CHARACTER VARYING(64),
+    supply_name                            CHARACTER VARYING(200) NOT NULL,
+    quantity                               NUMERIC(14,4)         NOT NULL DEFAULT 0,
+    unit_cost                              NUMERIC(14,4)         NOT NULL DEFAULT 0,
+    total_cost                             NUMERIC(14,2)         NOT NULL DEFAULT 0,
+    frozen_at                              TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT production_order_cost_baseline_lines_pkey PRIMARY KEY (production_order_cost_baseline_line_id),
+    CONSTRAINT production_order_cost_baseline_lines_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT production_order_cost_baseline_lines_order_fk
+        FOREIGN KEY (production_order_id) REFERENCES indicolors.production_orders (production_order_id) ON DELETE CASCADE,
+    CONSTRAINT production_order_cost_baseline_lines_phase_check CHECK (
+        phase IN ('preprensa', 'corte-papel', 'impresion', 'terminados', 'acabados')
+    ),
+    CONSTRAINT production_order_cost_baseline_lines_qty_check CHECK (quantity >= 0),
+    CONSTRAINT production_order_cost_baseline_lines_unit_check CHECK (unit_cost >= 0),
+    CONSTRAINT production_order_cost_baseline_lines_total_check CHECK (total_cost >= 0)
+);
+
+CREATE INDEX idx_po_cost_baseline_order
+    ON indicolors.production_order_cost_baseline_lines (production_order_id);
+CREATE INDEX idx_po_cost_baseline_company_order
+    ON indicolors.production_order_cost_baseline_lines (company_id, production_order_id);
+
+COMMENT ON TABLE indicolors.production_order_cost_baseline_lines IS
+    'Snapshot de costos estimados por etapa al aprobar la cotización (baseline de comparación). No se reescribe con cambios posteriores de planta.';
+COMMENT ON COLUMN indicolors.production_order_cost_baseline_lines.line_kind IS
+    'Clasificador escrito solo por el backend (PAPER, CUT, PLATE, DESIGN, NEW_PLATE, ASSEMBLY, INK, POSTPRESS, MACHINE, WASTE, OTHER, …). Sin CHECK para no bloquear nuevos tipos.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_cost_baseline_lines TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.production_order_cost_baseline_lines TO indicolors_app;
+
+-- ============================================================================
+-- 50.5.2 LÍNEAS DE COSTO REAL DE MATERIAL
+-- ============================================================================
+CREATE TABLE indicolors.production_order_actual_cost_lines (
+    production_order_actual_cost_line_id   CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id                             CHARACTER VARYING(64) NOT NULL,
+    production_order_id                    CHARACTER VARYING(64) NOT NULL,
+    phase                                  CHARACTER VARYING(30) NOT NULL,
+    baseline_line_id                       CHARACTER VARYING(64),
+    supply_name                            CHARACTER VARYING(200) NOT NULL,
+    quantity                               NUMERIC(14,4)         NOT NULL DEFAULT 0,
+    unit_cost                              NUMERIC(14,4)         NOT NULL DEFAULT 0,
+    total_cost                             NUMERIC(14,2) GENERATED ALWAYS AS (ROUND(quantity * unit_cost, 2)) STORED,
+    supplier_id                            CHARACTER VARYING(64),
+    supplier_name                          CHARACTER VARYING(200),
+    cost_date                              DATE                  NOT NULL DEFAULT CURRENT_DATE,
+    notes                                  CHARACTER VARYING(1000),
+    created_by                             CHARACTER VARYING(64),
+    created_at                             TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    updated_at                             TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT production_order_actual_cost_lines_pkey PRIMARY KEY (production_order_actual_cost_line_id),
+    CONSTRAINT production_order_actual_cost_lines_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT production_order_actual_cost_lines_order_fk
+        FOREIGN KEY (production_order_id) REFERENCES indicolors.production_orders (production_order_id) ON DELETE CASCADE,
+    CONSTRAINT production_order_actual_cost_lines_baseline_fk
+        FOREIGN KEY (baseline_line_id) REFERENCES indicolors.production_order_cost_baseline_lines (production_order_cost_baseline_line_id)
+        ON DELETE SET NULL,
+    CONSTRAINT production_order_actual_cost_lines_phase_check CHECK (
+        phase IN ('preprensa', 'corte-papel', 'impresion', 'terminados', 'acabados')
+    ),
+    CONSTRAINT production_order_actual_cost_lines_qty_check CHECK (quantity >= 0),
+    CONSTRAINT production_order_actual_cost_lines_unit_check CHECK (unit_cost >= 0)
+);
+
+CREATE INDEX idx_po_actual_cost_order
+    ON indicolors.production_order_actual_cost_lines (production_order_id);
+CREATE INDEX idx_po_actual_cost_company_order
+    ON indicolors.production_order_actual_cost_lines (company_id, production_order_id);
+CREATE INDEX idx_po_actual_cost_phase
+    ON indicolors.production_order_actual_cost_lines (production_order_id, phase);
+
+COMMENT ON TABLE indicolors.production_order_actual_cost_lines IS
+    'Costos reales de insumos/material por etapa tras la aprobación. La ganancia/sobrecosto permanece en la etapa; no altera quoted_price.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_actual_cost_lines TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.production_order_actual_cost_lines TO indicolors_app;
 
 -- ============================================================================
 -- 50.6 FUNCIÓN COMPARTIDA DE RECÁLCULO + TRIGGERS EN TODAS LAS TABLAS FUENTE
@@ -4369,9 +4663,21 @@ DECLARE
     v_merma_act            NUMERIC(14,2);
     v_desperdicio_act      NUMERIC(14,2);
     v_quoted_price         NUMERIC(14,2);
+    v_frozen               BOOLEAN;
+    v_actual_material      NUMERIC(14,2);
+    v_has_actual_lines     BOOLEAN;
 BEGIN
-    -- Material: papel + corte (paper_rows) + planchas/diseño (prepress_details)
-    -- + terminados/acabados (postpress_lines vía postpress_records)
+    SELECT COALESCE(cs.estimates_frozen, FALSE), cs.quoted_price
+    INTO v_frozen, v_quoted_price
+    FROM indicolors.production_order_cost_summary cs
+    WHERE cs.production_order_id = p_production_order_id;
+
+    IF NOT FOUND THEN
+        v_frozen := FALSE;
+        v_quoted_price := NULL;
+    END IF;
+
+    -- Material vivo (solo se aplica a estimated_* si aún no está congelado)
     SELECT COALESCE(SUM(pr.total_paper_value), 0) + COALESCE(SUM(pr.total_cut_value), 0)
     INTO v_material_cost
     FROM indicolors.production_order_paper_rows pr
@@ -4393,15 +4699,12 @@ BEGIN
             WHERE rec.production_order_id = p_production_order_id
           ), 0);
 
-    -- Máquina: estimado vs real (real cae al estimado mientras no se capture)
     SELECT COALESCE(SUM(mu.estimated_machine_cost), 0),
            COALESCE(SUM(COALESCE(mu.actual_machine_cost, mu.estimated_machine_cost)), 0)
     INTO v_machine_est, v_machine_act
     FROM indicolors.production_order_machine_usage mu
     WHERE mu.production_order_id = p_production_order_id;
 
-    -- Merma + desperdicio juntos. El desperdicio aporta 0 al estimado
-    -- porque su planned_quantity es 0. El real incluye merma y desperdicio.
     SELECT COALESCE(SUM(wr.planned_cost), 0),
            COALESCE(SUM(COALESCE(wr.actual_cost, wr.planned_cost)), 0)
     INTO v_waste_est, v_waste_act
@@ -4421,42 +4724,67 @@ BEGIN
     WHERE wr.production_order_id = p_production_order_id
       AND wr.waste_category = 'desperdicio';
 
-    -- Conserva el quoted_price que ya estuviera guardado (lo fija el backend,
-    -- no este trigger)
-    SELECT cs.quoted_price INTO v_quoted_price
-    FROM indicolors.production_order_cost_summary cs
-    WHERE cs.production_order_id = p_production_order_id;
+    SELECT EXISTS (
+        SELECT 1
+        FROM indicolors.production_order_actual_cost_lines acl
+        WHERE acl.production_order_id = p_production_order_id
+    ) INTO v_has_actual_lines;
 
-    INSERT INTO indicolors.production_order_cost_summary (
-        production_order_id, company_id,
-        estimated_material_cost, estimated_machine_cost, estimated_waste_cost, estimated_merma_cost, estimated_total_cost,
-        actual_material_cost, actual_machine_cost, actual_waste_cost, actual_merma_cost, actual_desperdicio_cost, actual_total_cost,
-        quoted_price, updated_at
-    )
-    VALUES (
-        p_production_order_id, p_company_id,
-        v_material_cost, v_machine_est, v_waste_est, v_merma_est, v_material_cost + v_machine_est + v_waste_est,
-        v_material_cost, v_machine_act, v_waste_act, v_merma_act, v_desperdicio_act, v_material_cost + v_machine_act + v_waste_act,
-        v_quoted_price, now()
-    )
-    ON CONFLICT (production_order_id) DO UPDATE SET
-        estimated_material_cost = EXCLUDED.estimated_material_cost,
-        estimated_machine_cost  = EXCLUDED.estimated_machine_cost,
-        estimated_waste_cost    = EXCLUDED.estimated_waste_cost,
-        estimated_merma_cost    = EXCLUDED.estimated_merma_cost,
-        estimated_total_cost    = EXCLUDED.estimated_total_cost,
-        actual_material_cost    = EXCLUDED.actual_material_cost,
-        actual_machine_cost     = EXCLUDED.actual_machine_cost,
-        actual_waste_cost       = EXCLUDED.actual_waste_cost,
-        actual_merma_cost       = EXCLUDED.actual_merma_cost,
-        actual_desperdicio_cost = EXCLUDED.actual_desperdicio_cost,
-        actual_total_cost       = EXCLUDED.actual_total_cost,
-        updated_at              = now();
+    IF v_has_actual_lines THEN
+        SELECT COALESCE(SUM(acl.total_cost), 0)
+        INTO v_actual_material
+        FROM indicolors.production_order_actual_cost_lines acl
+        WHERE acl.production_order_id = p_production_order_id;
+    ELSE
+        v_actual_material := NULL;
+    END IF;
+
+    IF v_frozen THEN
+        UPDATE indicolors.production_order_cost_summary cs
+        SET actual_material_cost    = COALESCE(v_actual_material, cs.estimated_material_cost),
+            actual_machine_cost     = v_machine_act,
+            actual_waste_cost       = v_waste_act,
+            actual_merma_cost       = v_merma_act,
+            actual_desperdicio_cost = v_desperdicio_act,
+            actual_total_cost       = COALESCE(v_actual_material, cs.estimated_material_cost)
+                                      + v_machine_act + v_waste_act,
+            updated_at              = now()
+        WHERE cs.production_order_id = p_production_order_id;
+    ELSE
+        INSERT INTO indicolors.production_order_cost_summary (
+            production_order_id, company_id,
+            estimated_material_cost, estimated_machine_cost, estimated_waste_cost, estimated_merma_cost, estimated_total_cost,
+            actual_material_cost, actual_machine_cost, actual_waste_cost, actual_merma_cost, actual_desperdicio_cost, actual_total_cost,
+            quoted_price, estimates_frozen, updated_at
+        )
+        VALUES (
+            p_production_order_id, p_company_id,
+            v_material_cost, v_machine_est, v_waste_est, v_merma_est, v_material_cost + v_machine_est + v_waste_est,
+            COALESCE(v_actual_material, v_material_cost), v_machine_act, v_waste_act, v_merma_act, v_desperdicio_act,
+            COALESCE(v_actual_material, v_material_cost) + v_machine_act + v_waste_act,
+            v_quoted_price, FALSE, now()
+        )
+        ON CONFLICT (production_order_id) DO UPDATE SET
+            estimated_material_cost = EXCLUDED.estimated_material_cost,
+            estimated_machine_cost  = EXCLUDED.estimated_machine_cost,
+            estimated_waste_cost    = EXCLUDED.estimated_waste_cost,
+            estimated_merma_cost    = EXCLUDED.estimated_merma_cost,
+            estimated_total_cost    = EXCLUDED.estimated_total_cost,
+            actual_material_cost    = EXCLUDED.actual_material_cost,
+            actual_machine_cost     = EXCLUDED.actual_machine_cost,
+            actual_waste_cost       = EXCLUDED.actual_waste_cost,
+            actual_merma_cost       = EXCLUDED.actual_merma_cost,
+            actual_desperdicio_cost = EXCLUDED.actual_desperdicio_cost,
+            actual_total_cost       = EXCLUDED.actual_total_cost,
+            updated_at              = now()
+        WHERE indicolors.production_order_cost_summary.estimates_frozen IS NOT TRUE;
+    END IF;
 END;
 $$ LANGUAGE plpgsql;
 
 COMMENT ON FUNCTION indicolors.fn_recalc_production_order_cost_summary(CHARACTER VARYING, CHARACTER VARYING) IS
-    'Recalcula y hace upsert de production_order_cost_summary para una OP a partir de paper_rows, prepress_details, postpress_lines, machine_usage y waste_records. Separa merma y desperdicio sin cambiar los totales que alimentan el margen. Se invoca desde triggers en cada tabla fuente, siempre dentro de la misma transacción de la escritura original';
+    'Recalcula production_order_cost_summary. Si estimates_frozen, fija estimated_* y solo actualiza reales '
+    '(material desde production_order_actual_cost_lines si existen).';
 
 -- --- Trigger wrappers por tabla fuente (cada uno resuelve production_order_id
 -- --- y company_id según su propia estructura, y llama a la función compartida) ---
@@ -4584,11 +4912,37 @@ CREATE TRIGGER trg_waste_records_recalc_cost_summary
     FOR EACH ROW
     EXECUTE FUNCTION indicolors.fn_trg_recalc_cost_summary_from_waste_records();
 
+CREATE OR REPLACE FUNCTION indicolors.fn_trg_recalc_cost_summary_from_actual_cost_lines()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_order_id CHARACTER VARYING(64);
+    v_company_id CHARACTER VARYING(64);
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_order_id := OLD.production_order_id;
+        v_company_id := OLD.company_id;
+    ELSE
+        v_order_id := NEW.production_order_id;
+        v_company_id := NEW.company_id;
+    END IF;
+    PERFORM indicolors.fn_recalc_production_order_cost_summary(v_order_id, v_company_id);
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_actual_cost_lines_recalc_cost_summary
+    ON indicolors.production_order_actual_cost_lines;
+CREATE TRIGGER trg_actual_cost_lines_recalc_cost_summary
+    AFTER INSERT OR UPDATE OR DELETE ON indicolors.production_order_actual_cost_lines
+    FOR EACH ROW
+    EXECUTE FUNCTION indicolors.fn_trg_recalc_cost_summary_from_actual_cost_lines();
+
 COMMENT ON FUNCTION indicolors.fn_trg_recalc_cost_summary_from_paper_rows() IS 'Dispara el recálculo de production_order_cost_summary tras cualquier cambio en production_order_paper_rows';
 COMMENT ON FUNCTION indicolors.fn_trg_recalc_cost_summary_from_prepress_details() IS 'Dispara el recálculo de production_order_cost_summary tras cualquier cambio en production_order_prepress_details';
 COMMENT ON FUNCTION indicolors.fn_trg_recalc_cost_summary_from_postpress_lines() IS 'Dispara el recálculo de production_order_cost_summary tras cualquier cambio en production_order_postpress_lines, resolviendo production_order_id vía production_order_postpress_records';
 COMMENT ON FUNCTION indicolors.fn_trg_recalc_cost_summary_from_machine_usage() IS 'Dispara el recálculo de production_order_cost_summary tras cualquier cambio en production_order_machine_usage';
 COMMENT ON FUNCTION indicolors.fn_trg_recalc_cost_summary_from_waste_records() IS 'Dispara el recálculo de production_order_cost_summary tras cualquier cambio en production_order_waste_records';
+COMMENT ON FUNCTION indicolors.fn_trg_recalc_cost_summary_from_actual_cost_lines() IS 'Dispara el recálculo de production_order_cost_summary tras cualquier cambio en production_order_actual_cost_lines';
 
 -- ============================================================================
 -- 50.7 REFUERZO DE PERMISOS (por si alguna tabla queda sin GRANT explícito)
@@ -4694,6 +5048,597 @@ GRANT ALL PRIVILEGES ON TABLE indicolors.company_waste_settings TO indicolors_ow
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.company_waste_settings TO indicolors_app;
 
 -- ============================================================================
+-- 51. PREAJUSTE CPC (ink presetting)
+-- ============================================================================
+
+CREATE TABLE indicolors.ink_press_profiles (
+    ink_press_profile_id   CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id             CHARACTER VARYING(64)  NOT NULL,
+    machine_id             CHARACTER VARYING(64),
+    name                   CHARACTER VARYING(150) NOT NULL,
+    zones                  INTEGER                NOT NULL DEFAULT 16,
+    usable_width_mm        NUMERIC(10,3)          NOT NULL DEFAULT 520,
+    gripper_margin_mm      NUMERIC(10,3)          NOT NULL DEFAULT 0,
+    side_margin_mm         NUMERIC(10,3)          NOT NULL DEFAULT 0,
+    rotation_degrees       INTEGER                NOT NULL DEFAULT 0,
+    reverse_zone_order     BOOLEAN                NOT NULL DEFAULT FALSE,
+    unit_color_order       JSONB                  NOT NULL DEFAULT '["C","M","Y","K"]'::jsonb,
+    panel_scale_min        NUMERIC(8,2)           NOT NULL DEFAULT 2,
+    panel_scale_max        NUMERIC(8,2)           NOT NULL DEFAULT 16,
+    active                 BOOLEAN                NOT NULL DEFAULT TRUE,
+    created_at             TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT ink_press_profiles_pkey PRIMARY KEY (ink_press_profile_id),
+    CONSTRAINT ink_press_profiles_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT ink_press_profiles_machine_fk
+        FOREIGN KEY (machine_id) REFERENCES indicolors.machines (machine_id),
+    CONSTRAINT ink_press_profiles_company_name_uq UNIQUE (company_id, name),
+    CONSTRAINT ink_press_profiles_zones_ck CHECK (zones >= 1),
+    CONSTRAINT ink_press_profiles_rotation_ck CHECK (rotation_degrees IN (0, 90, 180, 270))
+);
+
+CREATE UNIQUE INDEX uq_ink_press_profiles_machine
+    ON indicolors.ink_press_profiles (machine_id)
+    WHERE machine_id IS NOT NULL;
+CREATE INDEX idx_ink_press_profiles_machine
+    ON indicolors.ink_press_profiles (machine_id);
+
+COMMENT ON TABLE indicolors.ink_press_profiles IS
+    'Perfiles CPC de prensa (zonas, márgenes, orden de unidades) por compañía.';
+COMMENT ON COLUMN indicolors.ink_press_profiles.machine_id IS
+    'Máquina del catálogo (subetapa impresion-preajuste) asociada a este perfil CPC; semilla: Heidelberg GTO VP 52';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.ink_press_profiles TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.ink_press_profiles TO indicolors_app;
+
+INSERT INTO indicolors.ink_press_profiles (
+    ink_press_profile_id, company_id, machine_id, name, zones, usable_width_mm,
+    gripper_margin_mm, side_margin_mm, rotation_degrees, reverse_zone_order,
+    unit_color_order, panel_scale_min, panel_scale_max, active
+) VALUES (
+    'ink-press-gto52-seed',
+    'company-seed-001',
+    'machine-seed-impresion-preajuste-001',
+    'Heidelberg GTO VP 52',
+    16, 520, 10, 0, 0, FALSE,
+    '["C","M","Y","K"]'::jsonb, 2, 16, TRUE
+) ON CONFLICT DO NOTHING;
+
+CREATE TABLE indicolors.ink_paper_profiles (
+    ink_paper_profile_id   CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id             CHARACTER VARYING(64)  NOT NULL,
+    ink_press_profile_id   CHARACTER VARYING(64)  NOT NULL,
+    paper                  CHARACTER VARYING(120) NOT NULL,
+    ink                    CHARACTER VARYING(120) NOT NULL,
+    active                 BOOLEAN                NOT NULL DEFAULT TRUE,
+    created_at             TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT ink_paper_profiles_pkey PRIMARY KEY (ink_paper_profile_id),
+    CONSTRAINT ink_paper_profiles_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT ink_paper_profiles_press_fk
+        FOREIGN KEY (ink_press_profile_id) REFERENCES indicolors.ink_press_profiles (ink_press_profile_id),
+    CONSTRAINT ink_paper_profiles_uq UNIQUE (company_id, ink_press_profile_id, paper, ink)
+);
+
+COMMENT ON TABLE indicolors.ink_paper_profiles IS
+    'Combinación papel/tinta calibrable bajo un perfil de prensa CPC.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.ink_paper_profiles TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.ink_paper_profiles TO indicolors_app;
+
+INSERT INTO indicolors.ink_paper_profiles (
+    ink_paper_profile_id, company_id, ink_press_profile_id, paper, ink, active
+) VALUES (
+    'ink-paper-gto52-coated-seed',
+    'company-seed-001',
+    'ink-press-gto52-seed',
+    'Couché 150 g',
+    'Offset estándar',
+    TRUE
+) ON CONFLICT DO NOTHING;
+
+CREATE TABLE indicolors.ink_calibration_curves (
+    ink_calibration_curve_id CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    ink_paper_profile_id     CHARACTER VARYING(64) NOT NULL,
+    channel                  CHARACTER VARYING(64) NOT NULL,
+    points                   JSONB                 NOT NULL DEFAULT '[{"coverage01":0,"openingPercent":0},{"coverage01":1,"openingPercent":100}]'::jsonb,
+    base_value               NUMERIC(8,2)          NOT NULL DEFAULT 0,
+    version                  INTEGER               NOT NULL DEFAULT 1,
+    created_at               TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT ink_calibration_curves_pkey PRIMARY KEY (ink_calibration_curve_id),
+    CONSTRAINT ink_calibration_curves_paper_fk
+        FOREIGN KEY (ink_paper_profile_id) REFERENCES indicolors.ink_paper_profiles (ink_paper_profile_id),
+    CONSTRAINT ink_calibration_curves_uq UNIQUE (ink_paper_profile_id, channel, version)
+);
+
+COMMENT ON TABLE indicolors.ink_calibration_curves IS
+    'Curvas cobertura→apertura (%) por canal CMYK (y spot) versionadas por perfil papel/tinta.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.ink_calibration_curves TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.ink_calibration_curves TO indicolors_app;
+
+INSERT INTO indicolors.ink_calibration_curves (
+    ink_calibration_curve_id, ink_paper_profile_id, channel, points, base_value, version
+)
+SELECT
+    'ink-curve-gto52-' || ch,
+    'ink-paper-gto52-coated-seed',
+    ch,
+    '[{"coverage01":0,"openingPercent":0},{"coverage01":1,"openingPercent":100}]'::jsonb,
+    0,
+    1
+FROM (VALUES ('C'), ('M'), ('Y'), ('K')) AS t(ch)
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE indicolors.ink_preset_jobs (
+    ink_preset_job_id      CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id             CHARACTER VARYING(64)  NOT NULL,
+    production_order_id    CHARACTER VARYING(64),
+    color_plancha_id       CHARACTER VARYING(64),
+    job_name               CHARACTER VARYING(200) NOT NULL,
+    file_name              CHARACTER VARYING(255) NOT NULL,
+    source_kind            CHARACTER VARYING(32)  NOT NULL,
+    page                   INTEGER                NOT NULL DEFAULT 1,
+    ink_press_profile_id   CHARACTER VARYING(64)  NOT NULL,
+    ink_paper_profile_id   CHARACTER VARYING(64)  NOT NULL,
+    calibrated             BOOLEAN                NOT NULL DEFAULT FALSE,
+    coverage_json          JSONB                  NOT NULL DEFAULT '{}'::jsonb,
+    key_values_json        JSONB                  NOT NULL DEFAULT '{}'::jsonb,
+    warnings_json          JSONB                  NOT NULL DEFAULT '[]'::jsonb,
+    preview_object_key     CHARACTER VARYING(512),
+    created_by             CHARACTER VARYING(64),
+    created_at             TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    adjusted_by            CHARACTER VARYING(64),
+    adjusted_at            TIMESTAMP WITHOUT TIME ZONE,
+    CONSTRAINT ink_preset_jobs_pkey PRIMARY KEY (ink_preset_job_id),
+    CONSTRAINT ink_preset_jobs_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT ink_preset_jobs_production_order_fk
+        FOREIGN KEY (production_order_id) REFERENCES indicolors.production_orders (production_order_id),
+    CONSTRAINT ink_preset_jobs_press_fk
+        FOREIGN KEY (ink_press_profile_id) REFERENCES indicolors.ink_press_profiles (ink_press_profile_id),
+    CONSTRAINT ink_preset_jobs_paper_fk
+        FOREIGN KEY (ink_paper_profile_id) REFERENCES indicolors.ink_paper_profiles (ink_paper_profile_id),
+    CONSTRAINT ink_preset_jobs_source_ck CHECK (source_kind IN ('ONE_BIT_TIFF','CIP3_PPF','JDF_CIP4','PDF_BOX'))
+);
+
+CREATE INDEX idx_ink_preset_jobs_created_at ON indicolors.ink_preset_jobs (created_at DESC);
+CREATE INDEX idx_ink_preset_jobs_company ON indicolors.ink_preset_jobs (company_id, created_at DESC);
+CREATE INDEX idx_ink_preset_jobs_production_order
+    ON indicolors.ink_preset_jobs (production_order_id, created_at DESC);
+CREATE INDEX idx_ink_preset_jobs_company_production_order
+    ON indicolors.ink_preset_jobs (company_id, production_order_id, created_at DESC);
+
+COMMENT ON TABLE indicolors.ink_preset_jobs IS
+    'Jobs de preajuste CPC (cobertura + llaves) asociados opcionalmente a una OP / color-plancha.';
+COMMENT ON COLUMN indicolors.ink_preset_jobs.adjusted_by IS
+    'Usuario que aplicó el último ajuste de aperturas (%) en prensa / estación.';
+COMMENT ON COLUMN indicolors.ink_preset_jobs.adjusted_at IS
+    'Momento del último ajuste de aperturas (%) persistido en key_values_json.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.ink_preset_jobs TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.ink_preset_jobs TO indicolors_app;
+
+CREATE TABLE indicolors.ink_preset_feedback (
+    ink_preset_feedback_id  CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    ink_preset_job_id       CHARACTER VARYING(64) NOT NULL,
+    final_values_json       JSONB                 NOT NULL DEFAULT '{}'::jsonb,
+    measured_densities_json JSONB,
+    notes                   TEXT,
+    created_by              CHARACTER VARYING(64),
+    created_at              TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT ink_preset_feedback_pkey PRIMARY KEY (ink_preset_feedback_id),
+    CONSTRAINT ink_preset_feedback_job_fk
+        FOREIGN KEY (ink_preset_job_id) REFERENCES indicolors.ink_preset_jobs (ink_preset_job_id)
+);
+
+CREATE INDEX idx_ink_preset_feedback_job ON indicolors.ink_preset_feedback (ink_preset_job_id, created_at DESC);
+
+COMMENT ON TABLE indicolors.ink_preset_feedback IS
+    'Feedback de prensa (valores finales / densidades) para recalibrar curvas CPC.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.ink_preset_feedback TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.ink_preset_feedback TO indicolors_app;
+
+
+-- ============================================
+-- Access devices / Hikvision (Flyway V71–V76)
+-- ============================================
+
+-- Terminales de control de acceso / asistencia (Hikvision DS-K1T320MFX y compatibles).
+
+CREATE TABLE indicolors.access_devices (
+    device_id            CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id           CHARACTER VARYING(64)  NOT NULL,
+    name                 CHARACTER VARYING(150) NOT NULL,
+    description          TEXT,
+    location             CHARACTER VARYING(200),
+    model                CHARACTER VARYING(80)  NOT NULL DEFAULT 'DS-K1T320MFX',
+    serial_number        CHARACTER VARYING(120),
+    firmware_version     CHARACTER VARYING(80),
+    ip_address           CHARACTER VARYING(45)  NOT NULL,
+    port                 INTEGER                NOT NULL DEFAULT 80,
+    protocol             CHARACTER VARYING(8)   NOT NULL DEFAULT 'http',
+    verify_tls           BOOLEAN                NOT NULL DEFAULT FALSE,
+    username             CHARACTER VARYING(100) NOT NULL,
+    password_ciphertext  BYTEA                  NOT NULL,
+    password_iv          BYTEA                  NOT NULL,
+    password_tag         BYTEA                  NOT NULL,
+    timezone             CHARACTER VARYING(64)  NOT NULL DEFAULT 'America/Bogota',
+    attendance_mode      CHARACTER VARYING(20)  NOT NULL DEFAULT 'manual_auto',
+    default_direction    CHARACTER VARYING(20)  NOT NULL DEFAULT 'check_in',
+    webhook_token             CHARACTER VARYING(64)  NOT NULL,
+    webhook_enabled           BOOLEAN                NOT NULL DEFAULT TRUE,
+    webhook_base_url          CHARACTER VARYING(512),
+    sync_log_retention_days   INTEGER                NOT NULL DEFAULT 14,
+    sync_log_max_per_device    INTEGER                NOT NULL DEFAULT 200,
+    status                    CHARACTER VARYING(20)  NOT NULL DEFAULT 'unknown',
+    last_seen_at              TIMESTAMP WITH TIME ZONE,
+    last_event_at             TIMESTAMP WITH TIME ZONE,
+    last_sync_at              TIMESTAMP WITH TIME ZONE,
+    is_active                 BOOLEAN                NOT NULL DEFAULT TRUE,
+    created_by                CHARACTER VARYING(64),
+    created_at                TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at                TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT access_devices_pkey PRIMARY KEY (device_id),
+    CONSTRAINT access_devices_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT access_devices_created_by_fk
+        FOREIGN KEY (created_by) REFERENCES indicolors.users (user_id),
+    CONSTRAINT access_devices_webhook_token_uq UNIQUE (webhook_token),
+    CONSTRAINT access_devices_serial_company_uq UNIQUE (company_id, serial_number),
+    CONSTRAINT access_devices_port_ck CHECK (port >= 1 AND port <= 65535),
+    CONSTRAINT access_devices_protocol_ck CHECK (protocol IN ('http', 'https')),
+    CONSTRAINT access_devices_attendance_mode_ck
+        CHECK (attendance_mode IN ('manual', 'auto', 'manual_auto')),
+    CONSTRAINT access_devices_default_direction_ck
+        CHECK (default_direction IN ('check_in', 'check_out')),
+    CONSTRAINT access_devices_status_ck
+        CHECK (status IN ('online', 'offline', 'unknown')),
+    CONSTRAINT access_devices_sync_log_retention_ck
+        CHECK (sync_log_retention_days >= 1 AND sync_log_retention_days <= 3650),
+    CONSTRAINT access_devices_sync_log_max_ck
+        CHECK (sync_log_max_per_device >= 10 AND sync_log_max_per_device <= 100000)
+);
+
+CREATE INDEX idx_access_devices_company_id ON indicolors.access_devices (company_id);
+CREATE INDEX idx_access_devices_company_active ON indicolors.access_devices (company_id, is_active);
+CREATE INDEX idx_access_devices_status ON indicolors.access_devices (company_id, status);
+CREATE INDEX idx_access_devices_ip ON indicolors.access_devices (company_id, ip_address);
+
+COMMENT ON TABLE indicolors.access_devices IS
+    'Terminales Hikvision (u compatibles ISAPI) para control de acceso y asistencia. Contraseña cifrada AES-256-GCM; nunca en texto plano.';
+COMMENT ON COLUMN indicolors.access_devices.password_ciphertext IS 'Contraseña del dispositivo cifrada (AES-256-GCM).';
+COMMENT ON COLUMN indicolors.access_devices.password_iv IS 'IV (nonce) del cifrado AES-GCM.';
+COMMENT ON COLUMN indicolors.access_devices.password_tag IS 'Auth tag AES-GCM.';
+COMMENT ON COLUMN indicolors.access_devices.webhook_token IS 'Token opaco único para POST /hikvision/events/{token}.';
+COMMENT ON COLUMN indicolors.access_devices.webhook_base_url IS
+    'Base URL pública configurada desde el frontend para armar el webhook del terminal. Null = usar DEVICE_PUBLIC_BASE_URL del servidor.';
+COMMENT ON COLUMN indicolors.access_devices.sync_log_retention_days IS
+    'Días a conservar en device_sync_logs para este terminal (configurable en el frontend).';
+COMMENT ON COLUMN indicolors.access_devices.sync_log_max_per_device IS
+    'Máximo de filas de bitácora para este terminal (configurable en el frontend).';
+COMMENT ON COLUMN indicolors.access_devices.serial_number IS 'Número de serie reportado por ISAPI; único por compañía cuando está presente.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.access_devices TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.access_devices TO indicolors_app;
+
+-- Semilla demo: ciphertext/iv/tag placeholder (32/12/16 bytes). Reemplazar contraseña real desde la UI.
+-- DEVICE_SECRET_KEY de demo documentada en docs/hikvision/README.md.
+INSERT INTO indicolors.access_devices (
+    device_id,
+    company_id,
+    name,
+    description,
+    location,
+    model,
+    serial_number,
+    firmware_version,
+    ip_address,
+    port,
+    protocol,
+    verify_tls,
+    username,
+    password_ciphertext,
+    password_iv,
+    password_tag,
+    timezone,
+    attendance_mode,
+    default_direction,
+    webhook_token,
+    webhook_enabled,
+    status,
+    is_active,
+    created_by
+) VALUES (
+    'access-device-seed-001',
+    'company-seed-001',
+    'Portería principal',
+    'Terminal demo Hikvision DS-K1T320MFX (reemplazar IP y contraseña).',
+    'Recepción',
+    'DS-K1T320MFX',
+    NULL,
+    NULL,
+    '192.168.1.64',
+    80,
+    'http',
+    FALSE,
+    'admin',
+    decode('0000000000000000000000000000000000000000000000000000000000000000', 'hex'),
+    decode('000000000000000000000000', 'hex'),
+    decode('00000000000000000000000000000000', 'hex'),
+    'America/Bogota',
+    'manual_auto',
+    'check_in',
+    'seed-webhook-token-access-device-001',
+    TRUE,
+    'unknown',
+    TRUE,
+    'seed-cfg-9f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c'
+);
+
+-- Franjas horarias de asistencia automática por terminal.
+
+CREATE TABLE indicolors.device_attendance_schedules (
+    schedule_id   CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    device_id     CHARACTER VARYING(64) NOT NULL,
+    company_id    CHARACTER VARYING(64) NOT NULL,
+    status        CHARACTER VARYING(20) NOT NULL,
+    start_time    TIME WITHOUT TIME ZONE NOT NULL,
+    end_time      TIME WITHOUT TIME ZONE NOT NULL,
+    days_of_week  SMALLINT[]            NOT NULL,
+    is_active     BOOLEAN               NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT device_attendance_schedules_pkey PRIMARY KEY (schedule_id),
+    CONSTRAINT device_attendance_schedules_device_fk
+        FOREIGN KEY (device_id) REFERENCES indicolors.access_devices (device_id) ON DELETE CASCADE,
+    CONSTRAINT device_attendance_schedules_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT device_attendance_schedules_status_ck
+        CHECK (status IN (
+            'check_in',
+            'check_out',
+            'break_in',
+            'break_out',
+            'overtime_in',
+            'overtime_out'
+        )),
+    CONSTRAINT device_attendance_schedules_days_ck
+        CHECK (
+            cardinality(days_of_week) > 0
+            AND days_of_week <@ ARRAY[0, 1, 2, 3, 4, 5, 6]::smallint[]
+        ),
+    CONSTRAINT device_attendance_schedules_time_ck CHECK (start_time < end_time)
+);
+
+CREATE INDEX idx_device_attendance_schedules_device
+    ON indicolors.device_attendance_schedules (device_id, is_active);
+CREATE INDEX idx_device_attendance_schedules_company
+    ON indicolors.device_attendance_schedules (company_id);
+
+COMMENT ON TABLE indicolors.device_attendance_schedules IS
+    'Franjas para modo automático / manual+auto del estado de asistencia en el terminal.';
+COMMENT ON COLUMN indicolors.device_attendance_schedules.days_of_week IS
+    'Días 0=domingo … 6=sábado (ISO-like local).';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.device_attendance_schedules TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.device_attendance_schedules TO indicolors_app;
+
+INSERT INTO indicolors.device_attendance_schedules (
+    schedule_id,
+    device_id,
+    company_id,
+    status,
+    start_time,
+    end_time,
+    days_of_week,
+    is_active
+) VALUES
+    (
+        'access-sched-seed-001',
+        'access-device-seed-001',
+        'company-seed-001',
+        'check_in',
+        TIME '06:00',
+        TIME '10:00',
+        ARRAY[1, 2, 3, 4, 5]::smallint[],
+        TRUE
+    ),
+    (
+        'access-sched-seed-002',
+        'access-device-seed-001',
+        'company-seed-001',
+        'check_out',
+        TIME '16:00',
+        TIME '21:00',
+        ARRAY[1, 2, 3, 4, 5]::smallint[],
+        TRUE
+    );
+
+-- Mapa usuario InkCore ↔ employeeNo en cada terminal Hikvision.
+
+CREATE TABLE indicolors.device_user_map (
+    map_id        CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    device_id     CHARACTER VARYING(64) NOT NULL,
+    company_id    CHARACTER VARYING(64) NOT NULL,
+    user_id       CHARACTER VARYING(64) NOT NULL,
+    employee_no   CHARACTER VARYING(32) NOT NULL,
+    sync_status   CHARACTER VARYING(20) NOT NULL DEFAULT 'pending',
+    last_error    TEXT,
+    synced_at     TIMESTAMP WITH TIME ZONE,
+    consent_at    TIMESTAMP WITH TIME ZONE,
+    consent_note  TEXT,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT device_user_map_pkey PRIMARY KEY (map_id),
+    CONSTRAINT device_user_map_device_fk
+        FOREIGN KEY (device_id) REFERENCES indicolors.access_devices (device_id) ON DELETE CASCADE,
+    CONSTRAINT device_user_map_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT device_user_map_user_fk
+        FOREIGN KEY (user_id) REFERENCES indicolors.users (user_id),
+    CONSTRAINT device_user_map_device_employee_uq UNIQUE (device_id, employee_no),
+    CONSTRAINT device_user_map_device_user_uq UNIQUE (device_id, user_id),
+    CONSTRAINT device_user_map_sync_status_ck
+        CHECK (sync_status IN ('pending', 'synced', 'error'))
+);
+
+CREATE INDEX idx_device_user_map_device ON indicolors.device_user_map (device_id, sync_status);
+CREATE INDEX idx_device_user_map_user ON indicolors.device_user_map (user_id);
+CREATE INDEX idx_device_user_map_company ON indicolors.device_user_map (company_id);
+
+COMMENT ON TABLE indicolors.device_user_map IS
+    'Enrolamiento lógico: usuario de InkCore (users) asociado a employeeNo en un terminal. La biometría vive en device_user_credentials.';
+COMMENT ON COLUMN indicolors.device_user_map.consent_at IS
+    'Momento en que se registró consentimiento del titular para tratamiento biométrico (Ley 1581).';
+COMMENT ON COLUMN indicolors.device_user_map.consent_note IS
+    'Nota / referencia del consentimiento (no almacenar biometría aquí).';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.device_user_map TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.device_user_map TO indicolors_app;
+
+-- Credenciales biométricas / tarjeta por mapa usuario-terminal.
+-- Separado de indicolors.users (Ley 1581): no mezclar con datos de cuenta.
+
+CREATE TABLE indicolors.device_user_credentials (
+    credential_id     CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    map_id            CHARACTER VARYING(64) NOT NULL,
+    company_id        CHARACTER VARYING(64) NOT NULL,
+    credential_type   CHARACTER VARYING(20) NOT NULL,
+    card_no           CHARACTER VARYING(64),
+    face_object_key   CHARACTER VARYING(512),
+    fingerprint_slots JSONB,
+    raw_meta_json     JSONB,
+    created_at        TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT device_user_credentials_pkey PRIMARY KEY (credential_id),
+    CONSTRAINT device_user_credentials_map_fk
+        FOREIGN KEY (map_id) REFERENCES indicolors.device_user_map (map_id) ON DELETE CASCADE,
+    CONSTRAINT device_user_credentials_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT device_user_credentials_type_ck
+        CHECK (credential_type IN ('card', 'face', 'fingerprint', 'password', 'mixed')),
+    CONSTRAINT device_user_credentials_map_type_uq UNIQUE (map_id, credential_type)
+);
+
+CREATE INDEX idx_device_user_credentials_map ON indicolors.device_user_credentials (map_id);
+CREATE INDEX idx_device_user_credentials_company ON indicolors.device_user_credentials (company_id);
+
+COMMENT ON TABLE indicolors.device_user_credentials IS
+    'Credenciales para sync ISAPI al terminal. Face/fingerprint como object keys privados o metadatos; nunca columnas en users.';
+COMMENT ON COLUMN indicolors.device_user_credentials.face_object_key IS
+    'Clave en object storage privado de la foto/plantilla facial (no URL pública).';
+COMMENT ON COLUMN indicolors.device_user_credentials.fingerprint_slots IS
+    'Metadatos de huellas (p. ej. slots enrolados); plantillas crudas preferiblemente fuera de BD.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.device_user_credentials TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.device_user_credentials TO indicolors_app;
+
+-- Marcajes de asistencia recibidos por webhook o sincronizados por ISAPI.
+
+CREATE TABLE indicolors.attendance_events (
+    event_id            CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    device_id           CHARACTER VARYING(64) NOT NULL,
+    company_id          CHARACTER VARYING(64) NOT NULL,
+    employee_no         CHARACTER VARYING(32) NOT NULL,
+    user_id             CHARACTER VARYING(64),
+    employee_name       CHARACTER VARYING(200),
+    event_time          TIMESTAMP WITH TIME ZONE NOT NULL,
+    attendance_status   CHARACTER VARYING(20) NOT NULL,
+    verify_mode         CHARACTER VARYING(40),
+    major_event_type    INTEGER,
+    minor_event_type    INTEGER,
+    device_serial_no    BIGINT,
+    photo_object_key    CHARACTER VARYING(512),
+    raw_payload         JSONB,
+    received_via        CHARACTER VARYING(16) NOT NULL,
+    created_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT attendance_events_pkey PRIMARY KEY (event_id),
+    CONSTRAINT attendance_events_device_fk
+        FOREIGN KEY (device_id) REFERENCES indicolors.access_devices (device_id) ON DELETE CASCADE,
+    CONSTRAINT attendance_events_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT attendance_events_user_fk
+        FOREIGN KEY (user_id) REFERENCES indicolors.users (user_id),
+    CONSTRAINT attendance_events_status_ck
+        CHECK (attendance_status IN (
+            'check_in',
+            'check_out',
+            'break_in',
+            'break_out',
+            'overtime_in',
+            'overtime_out',
+            'unknown'
+        )),
+    CONSTRAINT attendance_events_received_via_ck
+        CHECK (received_via IN ('webhook', 'poll'))
+);
+
+-- Anti-duplicados: número de evento del dispositivo (cuando existe).
+CREATE UNIQUE INDEX idx_attendance_events_device_serial_uq
+    ON indicolors.attendance_events (device_id, device_serial_no)
+    WHERE device_serial_no IS NOT NULL;
+
+-- Respaldo anti-duplicados por persona + instante.
+CREATE UNIQUE INDEX idx_attendance_events_device_emp_time_uq
+    ON indicolors.attendance_events (device_id, employee_no, event_time);
+
+CREATE INDEX idx_attendance_events_device_time
+    ON indicolors.attendance_events (device_id, event_time DESC);
+CREATE INDEX idx_attendance_events_employee_time
+    ON indicolors.attendance_events (employee_no, event_time DESC);
+CREATE INDEX idx_attendance_events_user_time
+    ON indicolors.attendance_events (user_id, event_time DESC)
+    WHERE user_id IS NOT NULL;
+CREATE INDEX idx_attendance_events_company_time
+    ON indicolors.attendance_events (company_id, event_time DESC);
+
+COMMENT ON TABLE indicolors.attendance_events IS
+    'Marcajes de entrada/salida. Timestamps en UTC; convertir a America/Bogota solo al mostrar.';
+COMMENT ON COLUMN indicolors.attendance_events.device_serial_no IS
+    'Número de secuencia/evento reportado por el terminal (serialNo / similar).';
+COMMENT ON COLUMN indicolors.attendance_events.photo_object_key IS
+    'Foto del evento en object storage privado (si el webhook la envió).';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.attendance_events TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.attendance_events TO indicolors_app;
+
+-- Bitácora de acciones / sync / errores por terminal.
+
+CREATE TABLE indicolors.device_sync_logs (
+    log_id      CHARACTER VARYING(64) NOT NULL DEFAULT gen_random_uuid()::text,
+    device_id   CHARACTER VARYING(64) NOT NULL,
+    company_id  CHARACTER VARYING(64) NOT NULL,
+    action      CHARACTER VARYING(80) NOT NULL,
+    success     BOOLEAN               NOT NULL,
+    message     TEXT,
+    payload     JSONB,
+    created_at  TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT device_sync_logs_pkey PRIMARY KEY (log_id),
+    CONSTRAINT device_sync_logs_device_fk
+        FOREIGN KEY (device_id) REFERENCES indicolors.access_devices (device_id) ON DELETE CASCADE,
+    CONSTRAINT device_sync_logs_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id)
+);
+
+CREATE INDEX idx_device_sync_logs_device_time
+    ON indicolors.device_sync_logs (device_id, created_at DESC);
+CREATE INDEX idx_device_sync_logs_company_time
+    ON indicolors.device_sync_logs (company_id, created_at DESC);
+
+COMMENT ON TABLE indicolors.device_sync_logs IS
+    'Auditoría de pruebas de conexión, apply-config, sync eventos, webhook errors, etc.';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.device_sync_logs TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.device_sync_logs TO indicolors_app;
+
+
+-- Refuerzo final (incluye tablas CPC creadas después del GRANT de la sección 50.7).
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA indicolors TO indicolors_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA indicolors TO indicolors_app;
+
+-- ============================================================================
 -- FIN DEL SCRIPT
--- Alineado con Flyway V1–V62 (un archivo por tabla; CREATE completo, sin ADD COLUMN).
+-- Alineado con Flyway V1–V76 (un archivo por tabla; CREATE completo, sin ADD COLUMN).
 -- ============================================================================

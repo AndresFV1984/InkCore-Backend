@@ -30,7 +30,7 @@ public class MachineEntity implements Persistable<String> {
     @Column(nullable = false, length = 150)
     private String name;
 
-    @Column(name = "machine_type", nullable = false, length = 20)
+    @Column(name = "machine_type", nullable = false, length = 32)
     private String machineType;
 
     @Column(length = 150)
@@ -62,6 +62,24 @@ public class MachineEntity implements Persistable<String> {
 
     @Column(name = "setup_minutes", nullable = false)
     private int setupMinutes;
+
+    @Column(name = "ink_zones")
+    private Integer inkZones;
+
+    @Column(name = "usable_width_mm", precision = 10, scale = 3)
+    private BigDecimal usableWidthMm;
+
+    @Column(name = "max_sheet_width_mm", precision = 10, scale = 2)
+    private BigDecimal maxSheetWidthMm;
+
+    @Column(name = "max_sheet_height_mm", precision = 10, scale = 2)
+    private BigDecimal maxSheetHeightMm;
+
+    @Column(name = "min_sheet_width_mm", precision = 10, scale = 2)
+    private BigDecimal minSheetWidthMm;
+
+    @Column(name = "min_sheet_height_mm", precision = 10, scale = 2)
+    private BigDecimal minSheetHeightMm;
 
     @Column(nullable = false)
     private boolean preferred;
@@ -204,6 +222,54 @@ public class MachineEntity implements Persistable<String> {
 
     public void setSetupMinutes(int setupMinutes) {
         this.setupMinutes = setupMinutes;
+    }
+
+    public Integer getInkZones() {
+        return inkZones;
+    }
+
+    public void setInkZones(Integer inkZones) {
+        this.inkZones = inkZones;
+    }
+
+    public BigDecimal getUsableWidthMm() {
+        return usableWidthMm;
+    }
+
+    public void setUsableWidthMm(BigDecimal usableWidthMm) {
+        this.usableWidthMm = usableWidthMm;
+    }
+
+    public BigDecimal getMaxSheetWidthMm() {
+        return maxSheetWidthMm;
+    }
+
+    public void setMaxSheetWidthMm(BigDecimal maxSheetWidthMm) {
+        this.maxSheetWidthMm = maxSheetWidthMm;
+    }
+
+    public BigDecimal getMaxSheetHeightMm() {
+        return maxSheetHeightMm;
+    }
+
+    public void setMaxSheetHeightMm(BigDecimal maxSheetHeightMm) {
+        this.maxSheetHeightMm = maxSheetHeightMm;
+    }
+
+    public BigDecimal getMinSheetWidthMm() {
+        return minSheetWidthMm;
+    }
+
+    public void setMinSheetWidthMm(BigDecimal minSheetWidthMm) {
+        this.minSheetWidthMm = minSheetWidthMm;
+    }
+
+    public BigDecimal getMinSheetHeightMm() {
+        return minSheetHeightMm;
+    }
+
+    public void setMinSheetHeightMm(BigDecimal minSheetHeightMm) {
+        this.minSheetHeightMm = minSheetHeightMm;
     }
 
     public boolean isPreferred() {

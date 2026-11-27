@@ -3,6 +3,7 @@ package com.inkcore.application.machine.usecase;
 import com.inkcore.domain.machine.exception.MachineAlreadyExistsException;
 import com.inkcore.domain.machine.model.Machine;
 import com.inkcore.domain.machine.model.MachineType;
+import com.inkcore.domain.machine.model.PrintSheetLimits;
 import com.inkcore.domain.machine.ports.out.MachineRepositoryPort;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -50,14 +51,22 @@ public class CreateMachineUseCase {
                 command.energyCostPerHour(),
                 command.productiveHoursPerYear(),
                 command.setupMinutes(),
+                command.inkZones(),
+                command.usableWidthMm(),
+                // Machine valida y normaliza; se descartan si el tipo no es de impresión.
+                new PrintSheetLimits(
+                        command.maxSheetWidthMm(), command.maxSheetHeightMm(),
+                        command.minSheetWidthMm(), command.minSheetHeightMm()),
                 preferred,
                 state,
                 LocalDate.now(clock),
                 LocalDateTime.now(clock)
         );
         if (machine.isPreferred()) {
-            machineRepository.clearPreferredForType(
-                    companyId, type.getApiValue(), machine.getMachineId());
+            // Impresión y CPC comparten la preferida: se limpian todos los tipos del grupo.
+            for (String groupType : type.preferredGroupApiValues()) {
+                machineRepository.clearPreferredForType(companyId, groupType, machine.getMachineId());
+            }
         }
         return machineRepository.save(machine, userId);
     }
@@ -69,8 +78,9 @@ public class CreateMachineUseCase {
         if (requested != null) {
             return requested;
         }
-        // Primera del tipo → preferida (siempre hay un preferido por etapa cuando existe máquina).
-        return !machineRepository.existsPreferredByCompanyIdAndMachineType(companyId, type.getApiValue());
+        // Primera del tipo (o del grupo impresión/CPC) → preferida: siempre hay una preferida por etapa.
+        return type.preferredGroupApiValues().stream()
+                .noneMatch(groupType -> machineRepository.existsPreferredByCompanyIdAndMachineType(companyId, groupType));
     }
 
     private static String requireName(String name) {

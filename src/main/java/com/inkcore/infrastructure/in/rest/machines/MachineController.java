@@ -45,7 +45,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/machines")
-@Tag(name = "Máquinas", description = "Catálogo por fase: preferred (uno por tipo), setupMinutes y costo/hora")
+@Tag(name = "Máquinas", description = "Catálogo por fase/CPC: preferred, setupMinutes, inkZones/usableWidthMm y costo/hora")
 @SecurityRequirement(name = "bearerAuth")
 public class MachineController {
 
@@ -76,10 +76,12 @@ public class MachineController {
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(
             operationId = "registerMachine",
-            summary = "Crea una máquina (preferred + setupMinutes).",
+            summary = "Crea una máquina (preferred + setupMinutes + CPC).",
             description = "companyId sale del JWT. costPerHour lo calcula la base. "
                     + "Solo un preferred=true por machineType; si se omite y no hay preferida del tipo, queda preferida. "
-                    + "setupMinutes se precarga al crear una OP. Sin borrado físico: desactivar con state=false."
+                    + "setupMinutes se precarga al crear una OP. "
+                    + "Si machineType=impresion-preajuste, inkZones y usableWidthMm son obligatorios; "
+                    + "en el resto de tipos deben ir null. Sin borrado físico: desactivar con state=false."
     )
     @ApiResponse(
             responseCode = "201",
@@ -99,7 +101,10 @@ public class MachineController {
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(implementation = MachineRequests.CreateMachineRequest.class),
-                            examples = @ExampleObject(name = "NuevaMaquina", value = MachineSwaggerExamples.REGISTER_BODY)
+                            examples = {
+                                    @ExampleObject(name = "NuevaMaquina", value = MachineSwaggerExamples.REGISTER_BODY),
+                                    @ExampleObject(name = "NuevaMaquinaCpc", value = MachineSwaggerExamples.REGISTER_BODY_CPC)
+                            }
                     )
             )
             @Valid @RequestBody MachineRequests.CreateMachineRequest request,
@@ -114,8 +119,10 @@ public class MachineController {
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(
             operationId = "updateMachine",
-            summary = "Actualiza una máquina (preferred, setupMinutes, costos).",
+            summary = "Actualiza una máquina (preferred, setupMinutes, costos, CPC).",
             description = "Solo un preferred=true por machineType. state=false quita preferred. "
+                    + "Si machineType=impresion-preajuste, inkZones y usableWidthMm son obligatorios; "
+                    + "en el resto deben ir null. "
                     + "Si cambia un componente del costo, el trigger deja auditoría en machine_cost_history."
     )
     @ApiResponse(
@@ -153,7 +160,8 @@ public class MachineController {
     @Operation(
             operationId = "listMachines",
             summary = "Lista máquinas de la compañía del JWT.",
-            description = "Filtros opcionales: state (activas o inactivas) y machineType (fase)."
+            description = "Filtros opcionales: state (activas o inactivas) y machineType "
+                    + "(preprensa|corte-papel|impresion|impresion-preajuste|terminados|acabados)."
     )
     @ApiResponse(
             responseCode = "200",
@@ -170,8 +178,10 @@ public class MachineController {
             @Parameter(description = "true=activas, false=inactivas, omitir=todas")
             @RequestParam(required = false) Boolean state,
             @Parameter(
-                    description = "Fase de la máquina",
-                    schema = @Schema(allowableValues = {"preprensa", "corte-papel", "impresion", "terminados", "acabados"})
+                    description = "Tipo de máquina (fase OP o subetapa CPC)",
+                    schema = @Schema(allowableValues = {
+                            "preprensa", "corte-papel", "impresion", "impresion-preajuste", "terminados", "acabados"
+                    })
             )
             @RequestParam(required = false) String machineType,
             @Parameter(description = "Página 0-based", example = "0")
@@ -261,7 +271,10 @@ public class MachineController {
                 request.name(), request.machineType(), request.manufacturer(), request.model(),
                 request.purchaseCost(), request.usefulLifeYears(), request.annualMaintenanceCost(),
                 request.monthlyOperatorCost(), request.energyCostPerHour(), request.productiveHoursPerYear(),
-                request.setupMinutes(), request.preferred(), request.state()
+                request.setupMinutes(), request.inkZones(), request.usableWidthMm(),
+                request.maxSheetWidthMm(), request.maxSheetHeightMm(),
+                request.minSheetWidthMm(), request.minSheetHeightMm(),
+                request.preferred(), request.state()
         );
     }
 
@@ -270,7 +283,10 @@ public class MachineController {
                 machineId, request.name(), request.machineType(), request.manufacturer(), request.model(),
                 request.purchaseCost(), request.usefulLifeYears(), request.annualMaintenanceCost(),
                 request.monthlyOperatorCost(), request.energyCostPerHour(), request.productiveHoursPerYear(),
-                request.setupMinutes(), request.preferred(), Boolean.TRUE.equals(request.state())
+                request.setupMinutes(), request.inkZones(), request.usableWidthMm(),
+                request.maxSheetWidthMm(), request.maxSheetHeightMm(),
+                request.minSheetWidthMm(), request.minSheetHeightMm(),
+                request.preferred(), Boolean.TRUE.equals(request.state())
         );
     }
 

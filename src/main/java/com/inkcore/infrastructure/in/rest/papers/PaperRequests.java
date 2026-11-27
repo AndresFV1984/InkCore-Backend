@@ -228,8 +228,9 @@ public final class PaperRequests {
             LocalDate entryDate,
             @Schema(description = "Nota libre", example = "Sobrante de corte Bond 70x100")
             String note,
-            @Schema(description = "Estado canónico. Sin OP → default PENDING (igual que OP nueva). "
-                    + "Con OP origen y sin enviar: hereda el de la OP (COMPLETED→AVAILABLE). Admin puede forzar.",
+            @Schema(description = "Estado canónico. Sin OP → default PENDING. Con OP origen y sin enviar: "
+                    + "hereda el de corte de papel (planta: PENDING/IN_PROGRESS_CUTTING/AVAILABLE; "
+                    + "tercerizado: PENDING/IN_PROGRESS/AVAILABLE). Admin puede forzar.",
                     example = "PENDING",
                     allowableValues = {
                             "PENDING", "PAUSED", "UNDER_REVIEW", "IN_PROGRESS",
@@ -273,8 +274,8 @@ public final class PaperRequests {
             LocalDate entryDate,
             @Schema(description = "Nota libre")
             String note,
-            @Schema(description = "Estado canónico del remanente (admin puede modificar). "
-                    + "AVAILABLE = usable en corte.",
+            @Schema(description = "Estado canónico (admin puede modificar). Se sincroniza con corte de papel "
+                    + "de la OP origen; AVAILABLE = corte terminado / usable en corte. INACTIVE = baja manual.",
                     example = "AVAILABLE",
                     allowableValues = {
                             "PENDING", "PAUSED", "UNDER_REVIEW", "IN_PROGRESS",

@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS indicolors.production_order_plates (
     plate_size                CHARACTER VARYING(30),
     plate_price               NUMERIC(12,2),
 
+    sheet_width_cm            NUMERIC(10,2),
+    sheet_height_cm           NUMERIC(10,2),
+    print_machine_id          CHARACTER VARYING(64),
+
     quantity                  INTEGER                     NOT NULL,
     cavities                  SMALLINT,
     good_sizes                INTEGER,
@@ -33,12 +37,15 @@ CREATE TABLE IF NOT EXISTS indicolors.production_order_plates (
     CONSTRAINT production_order_plates_company_fk FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
     CONSTRAINT production_order_plates_order_fk FOREIGN KEY (production_order_id) REFERENCES indicolors.production_orders (production_order_id) ON DELETE CASCADE,
     CONSTRAINT production_order_plates_plate_type_fk FOREIGN KEY (plate_type_id) REFERENCES indicolors.plate_types (plate_type_id),
-    CONSTRAINT production_order_plates_quantity_check CHECK (quantity > 0)
+    CONSTRAINT production_order_plates_quantity_check CHECK (quantity > 0),
+    CONSTRAINT production_order_plates_sheet_width_cm_check CHECK (sheet_width_cm IS NULL OR sheet_width_cm > 0),
+    CONSTRAINT production_order_plates_sheet_height_cm_check CHECK (sheet_height_cm IS NULL OR sheet_height_cm > 0)
 );
 
 CREATE INDEX IF NOT EXISTS idx_production_order_plates_company_id ON indicolors.production_order_plates (company_id);
 CREATE INDEX IF NOT EXISTS idx_production_order_plates_order_id ON indicolors.production_order_plates (production_order_id);
 CREATE INDEX IF NOT EXISTS idx_production_order_plates_plate_type_id ON indicolors.production_order_plates (plate_type_id);
+CREATE INDEX IF NOT EXISTS idx_production_order_plates_print_machine_id ON indicolors.production_order_plates (print_machine_id);
 
 COMMENT ON TABLE indicolors.production_order_plates IS 'Planchas configuradas en Preprensa, 0..N por Orden de Producción';
 
@@ -50,6 +57,9 @@ COMMENT ON COLUMN indicolors.production_order_plates.plate_type_id IS 'Identific
 COMMENT ON COLUMN indicolors.production_order_plates.plate_name IS 'Snapshot del nombre del tipo de plancha al momento de guardar';
 COMMENT ON COLUMN indicolors.production_order_plates.plate_size IS 'Snapshot de la medida del tipo de plancha al momento de guardar';
 COMMENT ON COLUMN indicolors.production_order_plates.plate_price IS 'Snapshot del precio del tipo de plancha al momento de guardar';
+COMMENT ON COLUMN indicolors.production_order_plates.sheet_width_cm IS 'Ancho del tamaño de papel que entra a la máquina (cm)';
+COMMENT ON COLUMN indicolors.production_order_plates.sheet_height_cm IS 'Alto del tamaño de papel que entra a la máquina (cm)';
+COMMENT ON COLUMN indicolors.production_order_plates.print_machine_id IS 'Máquina de impresión elegida para el registro de planchas (FK al catálogo de máquinas). NULL solo en registros antiguos.';
 COMMENT ON COLUMN indicolors.production_order_plates.quantity IS 'Cantidad solicitada para la plancha';
 COMMENT ON COLUMN indicolors.production_order_plates.cavities IS 'Cantidad de cavidades del troquel/plancha';
 COMMENT ON COLUMN indicolors.production_order_plates.good_sizes IS 'Calculado en servidor = quantity / cavities';

@@ -53,6 +53,15 @@ public class ProductionOrderPlateEntity implements Persistable<String> {
     @Column(name = "cavities")
     private Integer cavities;
 
+    @Column(name = "sheet_width_cm", precision = 10, scale = 2)
+    private BigDecimal sheetWidthCm;
+
+    @Column(name = "sheet_height_cm", precision = 10, scale = 2)
+    private BigDecimal sheetHeightCm;
+
+    @Column(name = "print_machine_id", length = 64)
+    private String printMachineId;
+
     @Column(name = "good_sizes")
     private Integer goodSizes;
 
@@ -187,6 +196,30 @@ public class ProductionOrderPlateEntity implements Persistable<String> {
 
     public void setCavities(Integer cavities) {
         this.cavities = cavities;
+    }
+
+    public BigDecimal getSheetWidthCm() {
+        return sheetWidthCm;
+    }
+
+    public void setSheetWidthCm(BigDecimal sheetWidthCm) {
+        this.sheetWidthCm = sheetWidthCm;
+    }
+
+    public BigDecimal getSheetHeightCm() {
+        return sheetHeightCm;
+    }
+
+    public void setSheetHeightCm(BigDecimal sheetHeightCm) {
+        this.sheetHeightCm = sheetHeightCm;
+    }
+
+    public String getPrintMachineId() {
+        return printMachineId;
+    }
+
+    public void setPrintMachineId(String printMachineId) {
+        this.printMachineId = printMachineId;
     }
 
     public Integer getGoodSizes() {

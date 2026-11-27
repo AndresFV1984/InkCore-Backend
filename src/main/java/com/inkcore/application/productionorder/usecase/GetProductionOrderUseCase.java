@@ -9,24 +9,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class GetProductionOrderUseCase {
 
     private final ProductionOrderSupport support;
-    private final ProductionOrderCostingCoordinator costing;
 
-    public GetProductionOrderUseCase(
-            ProductionOrderSupport support,
-            ProductionOrderCostingCoordinator costing
-    ) {
+    public GetProductionOrderUseCase(ProductionOrderSupport support) {
         this.support = support;
-        this.costing = costing;
     }
 
     /**
-     * Detalle completo. También refresca {@code quoted_price} para que Pedidos/listado
-     * coincidan con el Cobro recalculado (descuentos por etapa incluidos).
+     * Detalle completo (etapas de planta). Solo lectura: no sincroniza costeo ni
+     * recalcula progreso. {@code quoted_price} se actualiza en los PUT de etapa / cobro
+     * vía {@link ProductionOrderCostingCoordinator}; el GET debe ser rápido al abrir una OP.
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public ProductionOrder execute(String productionOrderId, Authentication authentication) {
-        ProductionOrder order = support.requireOrder(productionOrderId, support.companyId(authentication));
-        costing.syncQuotedPrice(order);
-        return order;
+        return support.requireOrder(productionOrderId, support.companyId(authentication));
     }
 }

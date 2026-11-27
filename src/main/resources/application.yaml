@@ -2,6 +2,7 @@ spring:
   application:
     name: InkCore-backend
   profiles:
+    # IDE / JAR local → dev (localhost). Compose fuerza SPRING_PROFILES_ACTIVE=docker.
     active: ${SPRING_PROFILES_ACTIVE:dev}
 
   servlet:
@@ -90,3 +91,18 @@ inkcore:
     price-stale-days: ${PAPER_PRICE_STALE_DAYS:30}
     iva-rate: ${PAPER_IVA_RATE:19}
     iva-deductible: ${PAPER_IVA_DEDUCTIBLE:true}
+
+  devices:
+    # Clave AES-256 (64 hex = 32 bytes). En prod: DEVICE_SECRET_KEY obligatorio.
+    secret-key-hex: ${DEVICE_SECRET_KEY:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+    connect-timeout-ms: ${DEVICE_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${DEVICE_READ_TIMEOUT_MS:30000}
+    jobs-enabled: ${DEVICE_JOBS_ENABLED:true}
+    health-check-cron: ${DEVICE_HEALTH_CRON:0 */5 * * * *}
+    event-poll-cron: ${DEVICE_EVENT_POLL_CRON:0 */10 * * * *}
+    # URL base pública del backend (sin context path) para webhook-info; ej. https://api.ejemplo.com/InkCore-backend
+    public-base-url: ${DEVICE_PUBLIC_BASE_URL:}
+    # Retención de device_sync_logs (crece poco): edad + tope por terminal
+    sync-log-retention-days: ${DEVICE_SYNC_LOG_RETENTION_DAYS:14}
+    sync-log-max-per-device: ${DEVICE_SYNC_LOG_MAX_PER_DEVICE:200}
+    sync-log-cleanup-cron: ${DEVICE_SYNC_LOG_CLEANUP_CRON:0 20 3 * * *}

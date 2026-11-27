@@ -17,6 +17,7 @@ import com.inkcore.domain.productionorder.model.WasteReason;
 import com.inkcore.domain.productionorder.model.WasteRecord;
 import com.inkcore.domain.productionorder.ports.out.CostSummaryRepositoryPort;
 import com.inkcore.domain.productionorder.ports.out.MachineUsageRepositoryPort;
+import com.inkcore.domain.productionorder.ports.out.OutsourcedItemUsageRepositoryPort;
 import com.inkcore.domain.productionorder.ports.out.WasteRecordRepositoryPort;
 import com.inkcore.domain.productionorder.service.ProductionOrderCalculator;
 import com.inkcore.domain.productionorder.service.WasteMakeready;
@@ -58,6 +59,7 @@ public class ProductionOrderCostingCoordinator {
 
     private final MachineRepositoryPort machineRepository;
     private final MachineUsageRepositoryPort machineUsageRepository;
+    private final OutsourcedItemUsageRepositoryPort outsourcedItemUsageRepository;
     private final WasteRecordRepositoryPort wasteRecordRepository;
     private final CompanyWasteSettingsRepositoryPort wasteSettingsRepository;
     private final CostSummaryRepositoryPort costSummaryRepository;
@@ -66,6 +68,7 @@ public class ProductionOrderCostingCoordinator {
     public ProductionOrderCostingCoordinator(
             MachineRepositoryPort machineRepository,
             MachineUsageRepositoryPort machineUsageRepository,
+            OutsourcedItemUsageRepositoryPort outsourcedItemUsageRepository,
             WasteRecordRepositoryPort wasteRecordRepository,
             CompanyWasteSettingsRepositoryPort wasteSettingsRepository,
             CostSummaryRepositoryPort costSummaryRepository,
@@ -73,6 +76,7 @@ public class ProductionOrderCostingCoordinator {
     ) {
         this.machineRepository = machineRepository;
         this.machineUsageRepository = machineUsageRepository;
+        this.outsourcedItemUsageRepository = outsourcedItemUsageRepository;
         this.wasteRecordRepository = wasteRecordRepository;
         this.wasteSettingsRepository = wasteSettingsRepository;
         this.costSummaryRepository = costSummaryRepository;
@@ -131,7 +135,10 @@ public class ProductionOrderCostingCoordinator {
             BigDecimal plannedWastePercentage
     ) {
         applyMachines(order, phase, machines);
-        syncStepWaste(order, phase, "acabado", plannedWastePercentage);
+        BigDecimal wastePercentage = plannedWastePercentage != null
+                ? plannedWastePercentage
+                : averageSlotWastePercentage(machines);
+        syncStepWaste(order, phase, "acabado", wastePercentage);
         return finishPhase(order, phase);
     }
 
@@ -200,6 +207,10 @@ public class ProductionOrderCostingCoordinator {
     }
 
     public void syncQuotedPrice(ProductionOrder order) {
+        if (order.isEstimatesFrozen()
+                || costSummaryRepository.isEstimatesFrozen(order.getCompanyId(), order.getProductionOrderId())) {
+            return;
+        }
         costSummaryRepository.upsertQuotedPrice(
                 order.getProductionOrderId(),
                 order.getCompanyId(),
@@ -211,6 +222,7 @@ public class ProductionOrderCostingCoordinator {
         String companyId = order.getCompanyId();
         String orderId = order.getProductionOrderId();
         order.setMachineUsages(machineUsageRepository.findByProductionOrderId(companyId, orderId));
+        order.setOutsourcedItemUsages(outsourcedItemUsageRepository.findByProductionOrderId(companyId, orderId));
         order.setWasteRecords(wasteRecordRepository.findByProductionOrderId(companyId, orderId));
         WasteMakeready.restore(order);
     }
@@ -238,6 +250,11 @@ public class ProductionOrderCostingCoordinator {
             return;
         }
         LocalDateTime now = LocalDateTime.now(clock);
+        boolean postpressPhase = "terminados".equals(phase) || "acabados".equals(phase);
+        boolean anyItemSlot = inputs.stream().anyMatch(input ->
+                input != null
+                        && (blankToNull(input.plateId()) != null || blankToNull(input.catalogItemId()) != null));
+        boolean itemSlots = postpressPhase && anyItemSlot;
         Set<String> seen = new HashSet<>();
         List<MachineUsage> usages = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) {
@@ -247,9 +264,28 @@ public class ProductionOrderCostingCoordinator {
                         "machineUsages[" + i + "].machineId: obligatorio");
             }
             String machineId = input.machineId().trim();
-            if (!seen.add(machineId)) {
-                throw new ProductionOrderBusinessRuleException(
-                        "machineUsages[" + i + "]: la máquina está repetida en la fase");
+            String plateId = blankToNull(input.plateId());
+            String catalogItemId = blankToNull(input.catalogItemId());
+            String catalogItemName = blankToNull(input.catalogItemNameSnapshot());
+            if (itemSlots) {
+                if (plateId == null || catalogItemId == null) {
+                    throw new ProductionOrderBusinessRuleException(
+                            "machineUsages[" + i + "]: plateId y catalogItemId son obligatorios cuando "
+                                    + "se cotiza máquina por terminado/acabado");
+                }
+                String slotKey = plateId + '\u0001' + catalogItemId;
+                if (!seen.add(slotKey)) {
+                    throw new ProductionOrderBusinessRuleException(
+                            "machineUsages[" + i + "]: el terminado/acabado está repetido en la plancha");
+                }
+            } else {
+                if (!seen.add(machineId)) {
+                    throw new ProductionOrderBusinessRuleException(
+                            "machineUsages[" + i + "]: la máquina está repetida en la fase");
+                }
+                plateId = null;
+                catalogItemId = null;
+                catalogItemName = null;
             }
             Machine machine = machineRepository.findById(machineId)
                     .filter(candidate -> order.getCompanyId().equals(candidate.getCompanyId()) && candidate.isState())
@@ -269,6 +305,9 @@ public class ProductionOrderCostingCoordinator {
             usage.setCompanyId(order.getCompanyId());
             usage.setProductionOrderId(order.getProductionOrderId());
             usage.setPhase(phase);
+            usage.setPlateId(plateId);
+            usage.setCatalogItemId(catalogItemId);
+            usage.setCatalogItemNameSnapshot(catalogItemName);
             usage.setMachineId(machine.getMachineId());
             usage.setMachineNameSnapshot(machine.getName());
             usage.setCostPerHourSnapshot(machine.getCostPerHour());
@@ -277,11 +316,56 @@ public class ProductionOrderCostingCoordinator {
                     : machine.getSetupMinutes();
             usage.setEstimatedSetupMinutes(setupMinutes);
             usage.setEstimatedRunMinutes(nonNegativeMinutes(input.estimatedRunMinutes(), "estimatedRunMinutes"));
+            usage.setPlannedWastePercentage(
+                    itemSlots ? nonNegativePercentage(input.plannedWastePercentage(), i) : null
+            );
             usage.setCreatedAt(now);
             usage.setUpdatedAt(now);
             usages.add(usage);
         }
         machineUsageRepository.replacePhase(order.getProductionOrderId(), phase, usages);
+    }
+
+    private static BigDecimal averageSlotWastePercentage(List<MachineUsageInput> machines) {
+        if (machines == null || machines.isEmpty()) {
+            return null;
+        }
+        BigDecimal sum = BigDecimal.ZERO;
+        int count = 0;
+        for (MachineUsageInput input : machines) {
+            if (input == null || input.plannedWastePercentage() == null) {
+                continue;
+            }
+            if (input.plannedWastePercentage().signum() < 0) {
+                continue;
+            }
+            sum = sum.add(input.plannedWastePercentage());
+            count++;
+        }
+        if (count == 0) {
+            return null;
+        }
+        return sum.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal nonNegativePercentage(BigDecimal value, int index) {
+        if (value == null) {
+            return null;
+        }
+        if (value.signum() < 0) {
+            throw new ProductionOrderBusinessRuleException(
+                    "machineUsages[" + index + "].plannedWastePercentage no puede ser negativo"
+            );
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private void syncCutWaste(ProductionOrder order, BigDecimal requestedMakeready) {

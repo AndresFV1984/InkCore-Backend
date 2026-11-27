@@ -1,0 +1,79 @@
+%!PS-Adobe-3.0
+%%Creator: Archivo SINTETICO de prueba (no generado por un RIP real)
+%%Title: TEST_PANTONE_485C_GTO52
+%%CreationDate: 2026-11-13
+%%BoundingBox: 0 0 1021 1474
+%%EndComments
+%
+% AVISO: Este archivo imita la estructura general de un PPF/CIP3 con una
+% tinta plana (PANTONE 485 C). NO ha sido validado contra un RIP real ni
+% contra la especificacion oficial. Usalo para probar tu lector con
+% valores conocidos; valida el formato final con un PPF real del taller.
+%
+% Pliego 36 x 52 cm = 1020.47 x 1473.78 puntos. 16 zonas de tinta.
+% Escala de cobertura asumida: porcentaje 0 a 100.
+%
+%%BeginProlog
+/CIP3BeginSheet { } def
+/CIP3EndSheet { } def
+/CIP3BeginSeparation { } def
+/CIP3EndSeparation { } def
+%%EndProlog
+
+CIP3BeginSheet
+
+/CIP3AdmSheetName (TEST_PANTONE_485C) def
+/CIP3AdmSheetLay /Left def
+/CIP3AdmPSExtent [0 0 1020.47 1473.78] def
+/CIP3AdmPrintResolution [1200 1200] def
+/CIP3AdmSeparationNames [(Cyan) (Magenta) (Yellow) (Black) (PANTONE 485 C)] def
+/CIP3AdmNumberOfZones 16 def
+/CIP3AdmZoneWidth 92.126 def   % 1473.78 / 16 puntos (zonas a lo largo del lado largo)
+
+% ---------------- Separacion 1: Cyan (rampa creciente) ----------------
+CIP3BeginSeparation
+/CIP3InkName (Cyan) def
+/CIP3InkType /Process def
+/HDMZoneCoverageValue [
+  5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80
+] def
+CIP3EndSeparation
+
+% ---------------- Separacion 2: Magenta (rampa decreciente) ----------------
+CIP3BeginSeparation
+/CIP3InkName (Magenta) def
+/CIP3InkType /Process def
+/HDMZoneCoverageValue [
+  80 75 70 65 60 55 50 45 40 35 30 25 20 15 10 5
+] def
+CIP3EndSeparation
+
+% ---------------- Separacion 3: Yellow (constante 10%) ----------------
+CIP3BeginSeparation
+/CIP3InkName (Yellow) def
+/CIP3InkType /Process def
+/HDMZoneCoverageValue [
+  10 10 10 10 10 10 10 10 10 10 10 10 10 10 10 10
+] def
+CIP3EndSeparation
+
+% ---------------- Separacion 4: Black (solo zonas 1 a 4) ----------------
+CIP3BeginSeparation
+/CIP3InkName (Black) def
+/CIP3InkType /Process def
+/HDMZoneCoverageValue [
+  90 90 90 90 0 0 0 0 0 0 0 0 0 0 0 0
+] def
+CIP3EndSeparation
+
+% ---------------- Separacion 5: PANTONE 485 C (bloque zonas 6 a 11) ----------------
+CIP3BeginSeparation
+/CIP3InkName (PANTONE 485 C) def
+/CIP3InkType /Spot def
+/HDMZoneCoverageValue [
+  0 0 0 0 0 80 80 80 80 80 80 0 0 0 0 0
+] def
+CIP3EndSeparation
+
+CIP3EndSheet
+%%EOF

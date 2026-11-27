@@ -118,8 +118,9 @@ public final class PaperCostCalculator {
                     ivaRate.divide(new BigDecimal("100"), 8, RoundingMode.HALF_UP)));
         }
         BigDecimal paperCost = money(totalSheets.multiply(unitLanded));
-        // Misma lógica de Corte de papel: pliegos * valor de corte (soporta merma decimal).
-        BigDecimal cutCost = money(totalSheets.multiply(money(cutValue)));
+        // Misma lógica de Corte de papel: pliegos * valor de corte por pliego (soporta decimales).
+        BigDecimal cutUnit = cutValue == null ? BigDecimal.ZERO : cutValue;
+        BigDecimal cutCost = money(totalSheets.multiply(cutUnit));
         BigDecimal totalCost = money(paperCost.add(cutCost));
         BigDecimal costPerPiece = money(totalCost.divide(BigDecimal.valueOf(quantity), 8, RoundingMode.HALF_UP));
 

@@ -71,4 +71,40 @@ class PaperRemnantTest {
                 PaperRemnantStatus.fromProductionOrderStatus(
                         com.inkcore.domain.productionorder.model.ProductionOrderStatus.IN_PROGRESS_CUTTING));
     }
+
+    @Test
+    void fromOutsourcedCuttingMapsSentToInProgressAndCompletedToAvailable() {
+        assertEquals(
+                PaperRemnantStatus.PENDING,
+                PaperRemnantStatus.fromOutsourcedCuttingFulfillment(
+                        com.inkcore.domain.productionorder.model.OutsourcedFulfillmentStatus.PENDING));
+        assertEquals(
+                PaperRemnantStatus.IN_PROGRESS,
+                PaperRemnantStatus.fromOutsourcedCuttingFulfillment(
+                        com.inkcore.domain.productionorder.model.OutsourcedFulfillmentStatus.DISPATCHED));
+        assertEquals(
+                PaperRemnantStatus.IN_PROGRESS,
+                PaperRemnantStatus.fromOutsourcedCuttingFulfillment(
+                        com.inkcore.domain.productionorder.model.OutsourcedFulfillmentStatus.IN_PROGRESS));
+        assertEquals(
+                PaperRemnantStatus.AVAILABLE,
+                PaperRemnantStatus.fromOutsourcedCuttingFulfillment(
+                        com.inkcore.domain.productionorder.model.OutsourcedFulfillmentStatus.COMPLETED));
+    }
+
+    @Test
+    void fromStationCuttingMapsKanbanColumns() {
+        assertEquals(
+                PaperRemnantStatus.PENDING,
+                PaperRemnantStatus.fromStationCuttingStatus(
+                        com.inkcore.domain.station.model.StationProcessStatus.PENDIENTE));
+        assertEquals(
+                PaperRemnantStatus.IN_PROGRESS_CUTTING,
+                PaperRemnantStatus.fromStationCuttingStatus(
+                        com.inkcore.domain.station.model.StationProcessStatus.EN_PROCESO));
+        assertEquals(
+                PaperRemnantStatus.AVAILABLE,
+                PaperRemnantStatus.fromStationCuttingStatus(
+                        com.inkcore.domain.station.model.StationProcessStatus.TERMINADO));
+    }
 }

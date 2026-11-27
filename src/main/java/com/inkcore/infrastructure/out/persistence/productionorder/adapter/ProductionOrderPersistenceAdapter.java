@@ -10,6 +10,7 @@ import com.inkcore.domain.productionorder.model.ProductionOrder;
 import com.inkcore.domain.productionorder.model.WasteRecord;
 import com.inkcore.domain.productionorder.service.WasteMakeready;
 import com.inkcore.domain.productionorder.ports.out.MachineUsageRepositoryPort;
+import com.inkcore.domain.productionorder.ports.out.OutsourcedItemUsageRepositoryPort;
 import com.inkcore.domain.productionorder.ports.out.ProductionOrderFilter;
 import com.inkcore.domain.productionorder.ports.out.ProductionOrderRepositoryPort;
 import com.inkcore.domain.shared.PageQuery;
@@ -78,6 +79,7 @@ public class ProductionOrderPersistenceAdapter implements ProductionOrderReposit
     private final JpaProductionOrderPostpressRecordRepository postpressRecordRepository;
     private final JpaProductionOrderPostpressLineRepository postpressLineRepository;
     private final MachineUsageRepositoryPort machineUsageRepository;
+    private final OutsourcedItemUsageRepositoryPort outsourcedItemUsageRepository;
     private final WasteRecordRepositoryPort wasteRecordRepository;
     private final NegotiatedAdditionRepositoryPort negotiatedAdditionRepository;
     private final ProductionOrderPersistenceMapper mapper;
@@ -100,6 +102,7 @@ public class ProductionOrderPersistenceAdapter implements ProductionOrderReposit
             JpaProductionOrderPostpressRecordRepository postpressRecordRepository,
             JpaProductionOrderPostpressLineRepository postpressLineRepository,
             MachineUsageRepositoryPort machineUsageRepository,
+            OutsourcedItemUsageRepositoryPort outsourcedItemUsageRepository,
             WasteRecordRepositoryPort wasteRecordRepository,
             NegotiatedAdditionRepositoryPort negotiatedAdditionRepository,
             ProductionOrderPersistenceMapper mapper,
@@ -118,6 +121,7 @@ public class ProductionOrderPersistenceAdapter implements ProductionOrderReposit
         this.postpressRecordRepository = postpressRecordRepository;
         this.postpressLineRepository = postpressLineRepository;
         this.machineUsageRepository = machineUsageRepository;
+        this.outsourcedItemUsageRepository = outsourcedItemUsageRepository;
         this.wasteRecordRepository = wasteRecordRepository;
         this.negotiatedAdditionRepository = negotiatedAdditionRepository;
         this.mapper = mapper;
@@ -181,6 +185,28 @@ public class ProductionOrderPersistenceAdapter implements ProductionOrderReposit
         ProductionOrderEntity rootEntity = orderRepository.save(existing);
         orderRepository.flush();
         return loadAggregate(rootEntity);
+    }
+
+    @Override
+    @Transactional
+    public ProductionOrder replaceOutsourcedStages(ProductionOrder order) {
+        String orderId = order.getProductionOrderId();
+        if (orderId == null || orderId.isBlank()) {
+            throw new IllegalArgumentException("productionOrderId es obligatorio");
+        }
+        if (orderRepository.findById(orderId).isEmpty()) {
+            throw new IllegalArgumentException("Orden de producción no encontrada: " + orderId);
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        clearOutsourcedStages(orderId);
+        flushAndClearPersistenceContext();
+        insertOutsourcedStages(order, now);
+        orderRepository.flush();
+        flushAndClearPersistenceContext();
+        return orderRepository.findById(orderId)
+                .map(this::loadAggregate)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Orden de producción no encontrada tras guardar tercerización: " + orderId));
     }
 
     @Override
@@ -396,6 +422,8 @@ public class ProductionOrderPersistenceAdapter implements ProductionOrderReposit
         order.setPrints(loadPrints(orderId));
         order.setPostpressRecords(loadPostpressRecords(orderId));
         order.setMachineUsages(machineUsageRepository.findByProductionOrderId(rootEntity.getCompanyId(), orderId));
+        order.setOutsourcedItemUsages(
+                outsourcedItemUsageRepository.findByProductionOrderId(rootEntity.getCompanyId(), orderId));
         order.setWasteRecords(wasteRecordRepository.findByProductionOrderId(rootEntity.getCompanyId(), orderId));
         order.setNegotiatedAdditionsTotal(
                 negotiatedAdditionRepository.sumNetAmount(rootEntity.getCompanyId(), orderId)

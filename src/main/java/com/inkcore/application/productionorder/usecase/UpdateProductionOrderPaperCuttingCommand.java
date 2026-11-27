@@ -15,7 +15,8 @@ public record UpdateProductionOrderPaperCuttingCommand(
         List<PaperRowInput> paperRows,
         List<MachineUsageInput> machineUsages,
         BigDecimal plannedMakereadyQuantity,
-        OutsourcedStageCommand outsourcedPricing
+        OutsourcedStageCommand outsourcedPricing,
+        List<OutsourcedItemUsageInput> outsourcedItemUsages
 ) {
     /**
      * @param paperCutLayoutId  si viene, resuelve cutLayoutId desde paper_cut_layouts

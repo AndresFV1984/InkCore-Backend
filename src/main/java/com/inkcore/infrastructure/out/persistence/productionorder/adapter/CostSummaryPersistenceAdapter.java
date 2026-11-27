@@ -63,15 +63,40 @@ public class CostSummaryPersistenceAdapter implements CostSummaryRepositoryPort 
     public void upsertQuotedPrice(String productionOrderId, String companyId, BigDecimal quotedPrice) {
         entityManager.createNativeQuery("""
                         INSERT INTO indicolors.production_order_cost_summary (
-                            production_order_id, company_id, quoted_price, updated_at
-                        ) VALUES (:productionOrderId, :companyId, :quotedPrice, now())
+                            production_order_id, company_id, quoted_price, estimates_frozen, updated_at
+                        ) VALUES (:productionOrderId, :companyId, :quotedPrice, FALSE, now())
                         ON CONFLICT (production_order_id) DO UPDATE
                         SET quoted_price = EXCLUDED.quoted_price,
                             updated_at = now()
+                        WHERE indicolors.production_order_cost_summary.estimates_frozen IS NOT TRUE
                         """)
                 .setParameter("productionOrderId", productionOrderId)
                 .setParameter("companyId", companyId)
                 .setParameter("quotedPrice", quotedPrice)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isEstimatesFrozen(String companyId, String productionOrderId) {
+        return repository.findByProductionOrderIdAndCompanyId(productionOrderId, companyId)
+                .map(ProductionOrderCostSummaryEntity::isEstimatesFrozen)
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional
+    public void markEstimatesFrozen(String productionOrderId, String companyId) {
+        entityManager.createNativeQuery("""
+                        INSERT INTO indicolors.production_order_cost_summary (
+                            production_order_id, company_id, estimates_frozen, updated_at
+                        ) VALUES (:productionOrderId, :companyId, TRUE, now())
+                        ON CONFLICT (production_order_id) DO UPDATE
+                        SET estimates_frozen = TRUE,
+                            updated_at = now()
+                        """)
+                .setParameter("productionOrderId", productionOrderId)
+                .setParameter("companyId", companyId)
                 .executeUpdate();
     }
 
@@ -164,6 +189,7 @@ public class CostSummaryPersistenceAdapter implements CostSummaryRepositoryPort 
                 entity.getEstimatedMargin(),
                 entity.getActualMargin(),
                 entity.getActualMarginPct(),
+                entity.isEstimatesFrozen(),
                 entity.getUpdatedAt()
         );
     }

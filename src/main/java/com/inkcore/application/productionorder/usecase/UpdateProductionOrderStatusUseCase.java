@@ -15,17 +15,20 @@ public class UpdateProductionOrderStatusUseCase {
     private final CustomerOrderRepositoryPort customerOrderRepository;
     private final PaperRemnantStockSync remnantStockSync;
     private final PaperRemnantStatusSync remnantStatusSync;
+    private final FreezeProductionOrderEstimatesUseCase freezeEstimatesUseCase;
 
     public UpdateProductionOrderStatusUseCase(
             ProductionOrderSupport support,
             CustomerOrderRepositoryPort customerOrderRepository,
             PaperRemnantStockSync remnantStockSync,
-            PaperRemnantStatusSync remnantStatusSync
+            PaperRemnantStatusSync remnantStatusSync,
+            FreezeProductionOrderEstimatesUseCase freezeEstimatesUseCase
     ) {
         this.support = support;
         this.customerOrderRepository = customerOrderRepository;
         this.remnantStockSync = remnantStockSync;
         this.remnantStatusSync = remnantStatusSync;
+        this.freezeEstimatesUseCase = freezeEstimatesUseCase;
     }
 
     @Transactional
@@ -67,29 +70,32 @@ public class UpdateProductionOrderStatusUseCase {
                 : support.repository().saveRoot(order);
 
         if (targetStatus != null) {
-            remnantStatusSync.syncFromProductionOrder(
-                    companyId, saved.getProductionOrderId(), targetStatus, now);
+            // Remanentes siguen el corte (Estación/Tercerización); ANULADA se aplica ahí.
+            remnantStatusSync.syncFromCuttingStage(saved, now);
         }
 
+        ProductionOrder resultOrder = saved;
         CustomerOrder customerOrder;
         if (shouldCreateOrder(previousStatus, targetStatus)) {
+            resultOrder = freezeEstimatesUseCase.execute(saved);
+            final ProductionOrder frozenOrder = resultOrder;
             customerOrder = customerOrderRepository
-                    .findByProductionOrderId(companyId, saved.getProductionOrderId())
+                    .findByProductionOrderId(companyId, frozenOrder.getProductionOrderId())
                     .orElseGet(() -> customerOrderRepository.save(CustomerOrder.createNew(
                             companyId,
                             "ODP-" + customerOrderRepository.allocateNextOdpSequence(companyId),
-                            saved.getProductionOrderId(),
-                            saved.getClientId(),
+                            frozenOrder.getProductionOrderId(),
+                            frozenOrder.getClientId(),
                             userId,
                             support.now()
                     )));
         } else {
             customerOrder = customerOrderRepository
-                    .findByProductionOrderId(companyId, saved.getProductionOrderId())
+                    .findByProductionOrderId(companyId, resultOrder.getProductionOrderId())
                     .orElse(null);
         }
 
-        return new Result(saved, customerOrder);
+        return new Result(resultOrder, customerOrder);
     }
 
     private static boolean shouldCreateOrder(

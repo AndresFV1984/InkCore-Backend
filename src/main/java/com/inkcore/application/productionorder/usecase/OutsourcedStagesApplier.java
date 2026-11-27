@@ -32,9 +32,14 @@ public class OutsourcedStagesApplier {
     );
 
     private final StationOrderProgressService orderProgressService;
+    private final PaperRemnantStatusSync remnantStatusSync;
 
-    public OutsourcedStagesApplier(StationOrderProgressService orderProgressService) {
+    public OutsourcedStagesApplier(
+            StationOrderProgressService orderProgressService,
+            PaperRemnantStatusSync remnantStatusSync
+    ) {
         this.orderProgressService = orderProgressService;
+        this.remnantStatusSync = remnantStatusSync;
     }
 
     public void applySingle(ProductionOrder order, OutsourcedStageCommand command) {
@@ -43,6 +48,7 @@ public class OutsourcedStagesApplier {
         }
         order.upsertOutsourcedStage(buildStage(order, command));
         syncCantidadDisponible(order);
+        syncRemnantsFromCutting(order);
     }
 
     /**
@@ -61,11 +67,75 @@ public class OutsourcedStagesApplier {
         }
         order.replaceOutsourcedStages(next);
         syncCantidadDisponible(order);
+        syncRemnantsFromCutting(order);
+    }
+
+    /**
+     * Menú Tercerización: actualiza solo el ciclo operativo de etapas ya existentes.
+     * No crea etapas, no toca cobro/proveedor/slots ({@code outsourcedItemUsages}).
+     */
+    public void applyFulfillmentCycles(ProductionOrder order, List<OutsourcedFulfillmentCycleCommand> commands) {
+        if (commands == null || commands.isEmpty()) {
+            throw new ProductionOrderBusinessRuleException(
+                    "Regla de negocio incumplida",
+                    List.of("outsourcedFulfillment.stages es obligatorio")
+            );
+        }
+        boolean touchedCutting = false;
+        for (OutsourcedFulfillmentCycleCommand command : commands) {
+            if (command == null) {
+                continue;
+            }
+            ProductionOrderStage stage = parseStage(command.stage());
+            OutsourcedStage existing = order.getOutsourcedStages().stream()
+                    .filter(row -> row.getStage() == stage)
+                    .findFirst()
+                    .orElseThrow(() -> new ProductionOrderBusinessRuleException(
+                            "Regla de negocio incumplida",
+                            List.of("No hay tercerización activa para la etapa " + stage.name())
+                    ));
+            if (!existing.isEnabled()) {
+                throw new ProductionOrderBusinessRuleException(
+                        "Regla de negocio incumplida",
+                        List.of("La etapa " + stage.name() + " ya no está tercerizada")
+                );
+            }
+            OutsourcedFulfillmentStatus status = parseFulfillment(command.fulfillmentStatus());
+            status = OutsourcedFulfillmentStatus.resolve(status, command.receivedAt(), command.sentAt());
+            if (status == OutsourcedFulfillmentStatus.COMPLETED
+                    && command.sentAt() == null
+                    && command.receivedAt() == null) {
+                throw new ProductionOrderBusinessRuleException(
+                        "Regla de negocio incumplida",
+                        List.of("outsourcedFulfillment: COMPLETED requiere sentAt o receivedAt")
+                );
+            }
+            existing.applyFulfillmentCycle(
+                    command.sentAt(),
+                    command.sentDescription(),
+                    command.expectedReturnAt(),
+                    command.receivedAt(),
+                    command.receivedByUserId(),
+                    status
+            );
+            if (stage == ProductionOrderStage.CUTTING) {
+                touchedCutting = true;
+            }
+        }
+        syncCantidadDisponible(order);
+        if (touchedCutting) {
+            syncRemnantsFromCutting(order);
+        }
     }
 
     private void syncCantidadDisponible(ProductionOrder order) {
         LocalDateTime now = order.getUpdatedAt() != null ? order.getUpdatedAt() : LocalDateTime.now();
         orderProgressService.recalculateFromPersistedEvents(order, now);
+    }
+
+    private void syncRemnantsFromCutting(ProductionOrder order) {
+        LocalDateTime now = order.getUpdatedAt() != null ? order.getUpdatedAt() : LocalDateTime.now();
+        remnantStatusSync.syncFromCuttingStage(order, now);
     }
 
     private OutsourcedStage buildStage(ProductionOrder order, OutsourcedStageCommand command) {

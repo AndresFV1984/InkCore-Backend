@@ -3,12 +3,14 @@ package com.inkcore.application.productionorder.usecase;
 import com.inkcore.domain.machine.ports.out.MachineRepositoryPort;
 import com.inkcore.domain.productionorder.model.CostSummary;
 import com.inkcore.domain.productionorder.model.MachineUsage;
+import com.inkcore.domain.productionorder.model.OutsourcedItemUsage;
 import com.inkcore.domain.productionorder.model.PaperRow;
 import com.inkcore.domain.productionorder.model.ProductionOrder;
 import com.inkcore.domain.productionorder.model.ProfitabilityRow;
 import com.inkcore.domain.productionorder.model.WasteRecord;
 import com.inkcore.domain.productionorder.ports.out.CostSummaryRepositoryPort;
 import com.inkcore.domain.productionorder.ports.out.MachineUsageRepositoryPort;
+import com.inkcore.domain.productionorder.ports.out.OutsourcedItemUsageRepositoryPort;
 import com.inkcore.domain.productionorder.ports.out.WasteRecordRepositoryPort;
 import com.inkcore.domain.wastesettings.model.CompanyWasteSettings;
 import com.inkcore.domain.wastesettings.ports.out.CompanyWasteSettingsRepositoryPort;
@@ -45,6 +47,7 @@ class ProductionOrderCostingCoordinatorTest {
         coordinator = new ProductionOrderCostingCoordinator(
                 new MemoryMachines(),
                 new MemoryUsages(),
+                new MemoryOutsourcedItemUsages(),
                 waste,
                 new MemorySettings(),
                 costs,
@@ -203,6 +206,7 @@ class ProductionOrderCostingCoordinatorTest {
                 new BigDecimal("154000.00"),
                 new BigDecimal("34000.00"),
                 new BigDecimal("2.06"),
+                false,
                 LocalDateTime.of(2026, 9, 25, 12, 0)
         );
         WasteRecord desperdicio = new WasteRecord();
@@ -214,7 +218,14 @@ class ProductionOrderCostingCoordinatorTest {
         desperdicio.setNote("Defecto de impresión");
 
         CostSummaryResponse response = CostSummaryResponse.from(
-                new GetProductionOrderCostSummaryUseCase.ProductionOrderCostRead(summary, List.of(desperdicio)));
+                new GetProductionOrderCostSummaryUseCase.ProductionOrderCostRead(
+                        summary,
+                        List.of(desperdicio),
+                        null,
+                        List.of(),
+                        List.of(),
+                        com.inkcore.domain.productionorder.service.CostVarianceCalculator.compare(List.of(), List.of())
+                ));
 
         assertEquals(0, new BigDecimal("48000.00").compareTo(response.estimatedMermaCost()));
         assertEquals(0, new BigDecimal("52000.00").compareTo(response.actualMermaCost()));
@@ -321,6 +332,35 @@ class ProductionOrderCostingCoordinatorTest {
         }
     }
 
+    private static final class MemoryOutsourcedItemUsages implements OutsourcedItemUsageRepositoryPort {
+        @Override
+        public List<OutsourcedItemUsage> findByProductionOrderId(String companyId, String productionOrderId) {
+            return List.of();
+        }
+
+        @Override
+        public List<OutsourcedItemUsage> findByProductionOrderIdAndPhase(
+                String companyId,
+                String productionOrderId,
+                String phase
+        ) {
+            return List.of();
+        }
+
+        @Override
+        public void deleteByProductionOrderIdAndPhase(String productionOrderId, String phase) {
+        }
+
+        @Override
+        public List<OutsourcedItemUsage> replacePhase(
+                String productionOrderId,
+                String phase,
+                List<OutsourcedItemUsage> usages
+        ) {
+            return usages;
+        }
+    }
+
     private static final class MemoryMachines implements MachineRepositoryPort {
         @Override
         public com.inkcore.domain.machine.model.Machine save(com.inkcore.domain.machine.model.Machine machine, String changedBy) {
@@ -410,6 +450,16 @@ class ProductionOrderCostingCoordinatorTest {
         @Override
         public void upsertQuotedPrice(String productionOrderId, String companyId, BigDecimal quotedPrice) {
             quotedWrites++;
+        }
+
+        @Override
+        public boolean isEstimatesFrozen(String companyId, String productionOrderId) {
+            return false;
+        }
+
+        @Override
+        public void markEstimatesFrozen(String productionOrderId, String companyId) {
+            // no-op for unit tests
         }
 
         @Override

@@ -86,6 +86,9 @@ public class ProductionOrderEntity {
     @Column(name = "state", nullable = false)
     private boolean state;
 
+    @Column(name = "estimates_frozen_at")
+    private LocalDateTime estimatesFrozenAt;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -267,6 +270,14 @@ public class ProductionOrderEntity {
 
     public void setState(boolean state) {
         this.state = state;
+    }
+
+    public LocalDateTime getEstimatesFrozenAt() {
+        return estimatesFrozenAt;
+    }
+
+    public void setEstimatesFrozenAt(LocalDateTime estimatesFrozenAt) {
+        this.estimatesFrozenAt = estimatesFrozenAt;
     }
 
     public LocalDateTime getCreatedAt() {

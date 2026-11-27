@@ -189,8 +189,9 @@ public final class PaperNestedResponses {
             @Schema(example = "2026-10-06")
             LocalDate entryDate,
             String note,
-            @Schema(description = "Estado canónico. Default PENDING (alta sin OP). "
-                    + "AVAILABLE = usable en corte (OP Finalizada → AVAILABLE).",
+            @Schema(description = "Estado canónico. Default PENDING (alta sin OP). Alineado a corte de papel "
+                    + "(planta: PENDING/IN_PROGRESS_CUTTING/AVAILABLE; tercerizado: PENDING/IN_PROGRESS/"
+                    + "AVAILABLE). AVAILABLE = usable en corte. INACTIVE = baja manual.",
                     example = "PENDING",
                     allowableValues = {
                             "PENDING", "PAUSED", "UNDER_REVIEW", "IN_PROGRESS",

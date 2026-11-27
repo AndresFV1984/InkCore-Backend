@@ -3,12 +3,14 @@ package com.inkcore.application.machine.usecase;
 import com.inkcore.domain.machine.exception.MachineAlreadyExistsException;
 import com.inkcore.domain.machine.model.Machine;
 import com.inkcore.domain.machine.model.MachineType;
+import com.inkcore.domain.machine.model.PrintSheetLimits;
 import com.inkcore.domain.machine.ports.out.MachineRepositoryPort;
 import com.inkcore.domain.shared.exception.ResourceNotFoundException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 
@@ -44,6 +46,12 @@ public class UpdateMachineUseCase {
         Integer setupMinutes = command.setupMinutes() != null
                 ? command.setupMinutes()
                 : existing.getSetupMinutes();
+        Integer inkZones = command.inkZones() != null
+                ? command.inkZones()
+                : existing.getInkZones();
+        BigDecimal usableWidthMm = command.usableWidthMm() != null
+                ? command.usableWidthMm()
+                : existing.getUsableWidthMm();
         Machine updated = existing.update(
                 name,
                 type,
@@ -56,13 +64,21 @@ public class UpdateMachineUseCase {
                 command.energyCostPerHour(),
                 command.productiveHoursPerYear(),
                 setupMinutes,
+                inkZones,
+                usableWidthMm,
+                // Reemplazo completo: omitir un límite lo borra (la hoja mínima es opcional).
+                new PrintSheetLimits(
+                        command.maxSheetWidthMm(), command.maxSheetHeightMm(),
+                        command.minSheetWidthMm(), command.minSheetHeightMm()),
                 preferred,
                 command.state(),
                 LocalDateTime.now(clock)
         );
         if (updated.isPreferred()) {
-            machineRepository.clearPreferredForType(
-                    companyId, type.getApiValue(), updated.getMachineId());
+            // Impresión y CPC comparten la preferida: se limpian todos los tipos del grupo.
+            for (String groupType : type.preferredGroupApiValues()) {
+                machineRepository.clearPreferredForType(companyId, groupType, updated.getMachineId());
+            }
         }
         return machineRepository.save(updated, userId);
     }
@@ -80,8 +96,8 @@ public class UpdateMachineUseCase {
             return requested;
         }
         // Si cambia de tipo, no arrastrar preferred a ciegas: mantiene el valor actual
-        // solo si sigue en el mismo tipo.
-        if (existing.getMachineType() != type) {
+        // solo si sigue en el mismo tipo (impresión y CPC cuentan como el mismo).
+        if (!existing.getMachineType().sharesPreferredWith(type)) {
             return false;
         }
         return existing.isPreferred();

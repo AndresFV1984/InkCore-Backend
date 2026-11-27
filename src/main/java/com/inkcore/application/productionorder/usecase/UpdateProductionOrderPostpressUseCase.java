@@ -33,6 +33,7 @@ public class UpdateProductionOrderPostpressUseCase {
     private final ProductionOrderSupport support;
     private final ProductionOrderOperatorsApplier operatorsApplier;
     private final OutsourcedStagesApplier outsourcedStagesApplier;
+    private final OutsourcedItemUsagesApplier outsourcedItemUsagesApplier;
     private final FinishRepositoryPort finishRepository;
     private final FinishingProcessRepositoryPort finishingProcessRepository;
     private final ProductionOrderCostingCoordinator costing;
@@ -41,6 +42,7 @@ public class UpdateProductionOrderPostpressUseCase {
             ProductionOrderSupport support,
             ProductionOrderOperatorsApplier operatorsApplier,
             OutsourcedStagesApplier outsourcedStagesApplier,
+            OutsourcedItemUsagesApplier outsourcedItemUsagesApplier,
             FinishRepositoryPort finishRepository,
             FinishingProcessRepositoryPort finishingProcessRepository,
             ProductionOrderCostingCoordinator costing
@@ -48,6 +50,7 @@ public class UpdateProductionOrderPostpressUseCase {
         this.support = support;
         this.operatorsApplier = operatorsApplier;
         this.outsourcedStagesApplier = outsourcedStagesApplier;
+        this.outsourcedItemUsagesApplier = outsourcedItemUsagesApplier;
         this.finishRepository = finishRepository;
         this.finishingProcessRepository = finishingProcessRepository;
         this.costing = costing;
@@ -101,6 +104,7 @@ public class UpdateProductionOrderPostpressUseCase {
         String phase = type == PostpressType.FINISHED_PRODUCT
                 ? ProductionOrderCostingCoordinator.PHASE_FINISHED
                 : ProductionOrderCostingCoordinator.PHASE_FINISHING;
+        outsourcedItemUsagesApplier.applyPhase(saved, phase, command.outsourcedItemUsages());
         return costing.afterPhase(saved, phase, command.machineUsages(), command.plannedWastePercentage());
     }
 
@@ -186,24 +190,29 @@ public class UpdateProductionOrderPostpressUseCase {
             line.setGoodSizes(Objects.requireNonNullElse(input.goodSizes(), plate.getGoodSizes()));
 
             if (type == PostpressType.FINISHED_PRODUCT) {
-                applyFinish(companyId, line, input.catalogItemId(), errors, recordIndex, i);
+                applyFinish(companyId, line, input, errors, recordIndex, i);
                 line.setPositive(input.positive());
                 line.setCliche(input.cliche());
             } else {
-                applyFinishingProcess(companyId, line, input.catalogItemId(), errors, recordIndex, i);
+                applyFinishingProcess(companyId, line, input, errors, recordIndex, i);
                 line.setPositive(null);
                 line.setCliche(null);
             }
 
-            BigDecimal calculated = ProductionOrderCalculator.calculatePostpressPrice(
-                    line.getValuePerCm2(),
-                    line.getAreaFactor(),
-                    line.getGoodSizes()
-            );
+            BigDecimal calculated = isNonNegative(input.calculatedPrice())
+                    ? ProductionOrderCalculator.money(input.calculatedPrice())
+                    : ProductionOrderCalculator.calculatePostpressPrice(
+                            line.getValuePerCm2(),
+                            line.getAreaFactor(),
+                            line.getGoodSizes()
+                    );
             line.setCalculatedPrice(calculated);
             boolean min = ProductionOrderCalculator.appliesMinCost(calculated, line.getMinCost());
             line.setAppliedMinCost(min);
-            line.setChargedPrice(min ? line.getMinCost() : calculated);
+            BigDecimal charged = isNonNegative(input.chargedPrice())
+                    ? ProductionOrderCalculator.money(input.chargedPrice())
+                    : (min ? line.getMinCost() : calculated);
+            line.setChargedPrice(charged);
             lines.add(line);
         }
         return lines;
@@ -212,11 +221,12 @@ public class UpdateProductionOrderPostpressUseCase {
     private void applyFinish(
             String companyId,
             PostpressLine line,
-            String catalogItemId,
+            UpdateProductionOrderPostpressCommand.PostpressLineInput input,
             List<String> errors,
             int recordIndex,
             int lineIndex
     ) {
+        String catalogItemId = input.catalogItemId();
         if (catalogItemId == null || catalogItemId.isBlank()) {
             errors.add("records[" + recordIndex + "].lines[" + lineIndex + "].catalogItemId: obligatorio");
             return;
@@ -229,18 +239,19 @@ public class UpdateProductionOrderPostpressUseCase {
         }
         line.setCatalogItemId(finish.getFinishId());
         line.setItemName(finish.getName());
-        line.setValuePerCm2(finish.getValuePerCm2());
-        line.setMinCost(finish.getMinCost());
+        line.setValuePerCm2(isNonNegative(input.valuePerCm2()) ? input.valuePerCm2() : finish.getValuePerCm2());
+        line.setMinCost(isNonNegative(input.minCost()) ? input.minCost() : finish.getMinCost());
     }
 
     private void applyFinishingProcess(
             String companyId,
             PostpressLine line,
-            String catalogItemId,
+            UpdateProductionOrderPostpressCommand.PostpressLineInput input,
             List<String> errors,
             int recordIndex,
             int lineIndex
     ) {
+        String catalogItemId = input.catalogItemId();
         if (catalogItemId == null || catalogItemId.isBlank()) {
             errors.add("records[" + recordIndex + "].lines[" + lineIndex + "].catalogItemId: obligatorio");
             return;
@@ -253,8 +264,12 @@ public class UpdateProductionOrderPostpressUseCase {
         }
         line.setCatalogItemId(process.getFinishingProcessId());
         line.setItemName(process.getName());
-        line.setValuePerCm2(process.getValuePerCm2());
-        line.setMinCost(process.getMinCost());
+        line.setValuePerCm2(isNonNegative(input.valuePerCm2()) ? input.valuePerCm2() : process.getValuePerCm2());
+        line.setMinCost(isNonNegative(input.minCost()) ? input.minCost() : process.getMinCost());
+    }
+
+    private static boolean isNonNegative(BigDecimal value) {
+        return value != null && value.signum() >= 0;
     }
 
     @SuppressWarnings("unused")

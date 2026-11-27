@@ -8,6 +8,7 @@ import com.inkcore.domain.productionorder.model.DiscountType;
 import com.inkcore.domain.productionorder.model.FlipType;
 import com.inkcore.domain.productionorder.model.MachineUsage;
 import com.inkcore.domain.productionorder.model.OperatorAssignment;
+import com.inkcore.domain.productionorder.model.OutsourcedItemUsage;
 import com.inkcore.domain.productionorder.model.OutsourcedStage;
 import com.inkcore.domain.productionorder.model.PaperRow;
 import com.inkcore.domain.productionorder.model.Plate;
@@ -32,8 +33,10 @@ import java.util.Map;
 @Schema(
         name = "ProductionOrderResponse",
         description = "Orden de Producción (planta). "
-                + "En detalle, totalToCharge se recalcula del agregado; en listado sale de "
-                + "cost_summary.quoted_price (null si aún no se cotizó). "
+                + "GET detalle: agregado completo; totalToCharge se calcula en memoria (no persiste "
+                + "quoted_price). GET list: cabecera + outsourcedStages + preprensa ligera; "
+                + "totalToCharge = cost_summary.quoted_price (null si aún no se cotizó); "
+                + "placas/corte/impresión/postprensa/cobro omitidos (NON_NULL). "
                 + "negotiatedAdditionsTotal (ADN vigentes) y amountToCollect (cobro + adicionales). "
                 + "customerOrderId/odpNumber son del pedido comercial (customer_orders); "
                 + "abonosNumber (ABN-{n}) nace con el pedido. null mientras no haya IN_PROGRESS*."
@@ -85,8 +88,9 @@ public record ProductionOrderResponse(
         Integer requestedQuantity,
         @Schema(
                 description = "Total del panel Cobro: suma de etapas menos descuentos. "
-                        + "No incluye adicionales negociados. En GET detalle se recalcula; "
-                        + "en GET listado = quoted_price del cost summary. null si aún no se cotizó.",
+                        + "No incluye adicionales negociados. En GET detalle se calcula en memoria "
+                        + "del agregado (sin sincronizar quoted_price); en GET listado = quoted_price "
+                        + "del cost summary. null si aún no se cotizó.",
                 example = "1500000.00",
                 nullable = true
         )
@@ -105,7 +109,8 @@ public record ProductionOrderResponse(
         BigDecimal amountToCollect,
         @Schema(
                 description = "Unidades liberadas por planta (station_order_progress.cantidad_disponible); "
-                        + "base para disponibilidad comercial. 0 si no hay fila de progreso.",
+                        + "base para disponibilidad comercial. GET list y GET detalle leen el valor "
+                        + "persistido (sin recálculo desde eventos). 0 si no hay fila de progreso.",
                 example = "1500"
         )
         Integer cantidadDisponible,
@@ -137,29 +142,54 @@ public record ProductionOrderResponse(
         )
         int priorityRank,
         Boolean state,
+        @Schema(
+                description = "Momento del freeze de baseline/precio al primer IN_PROGRESS*. "
+                        + "null si la cotización aún es editable para comparación estimada.",
+                nullable = true,
+                example = "2026-09-20T09:15:00"
+        )
+        LocalDateTime estimatesFrozenAt,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String createdBy,
         String updatedBy,
         PrepressResponse prepress,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         BillingResponse billing,
         List<OperatorResponse> operators,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         List<StageDiscountResponse> stageDiscounts,
         @Schema(description = "Etapas tercerizadas (brokered). Si enabled, totalToCharge usa sellPrice de esa etapa.")
         List<OutsourcedStageResponse> outsourcedStages,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Solo en GET detalle / PUT. Ausente en listado (no se hidratan etapas de planta).")
         List<PlateResponse> plates,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Solo en GET detalle / PUT. Ausente en listado.")
         List<PaperRowResponse> paperRows,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Solo en GET detalle / PUT. Ausente en listado.")
         List<PrintResponse> prints,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Solo en GET detalle / PUT. Ausente en listado.")
         List<PostpressRecordResponse> postpressRecords,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "Porcentaje de merma operativa aplicado en impresión. null si aún no se cotizó.")
         BigDecimal plannedOperationalWastePercentage,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "Pliegos fijos de arranque usados en Corte de papel. 0 si no se cotizó arranque.")
         BigDecimal plannedCutMakereadyQuantity,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "Pliegos fijos de arranque usados en Impresión. 0 si no se cotizó arranque.")
         BigDecimal plannedOperationalMakereadyQuantity,
-        @Schema(description = "Uso de máquina por fase, con snapshot de costo/hora")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Uso de máquina por fase, con snapshot de costo/hora. Ausente en listado.")
         List<MachineUsageResponse> machineUsages,
-        @Schema(description = "Mermas planificadas y desperdicio real valorizado")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Tercerización por plancha (__plate__) o plancha×ítem. Ausente en listado.")
+        List<OutsourcedItemUsageResponse> outsourcedItemUsages,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Mermas planificadas y desperdicio real valorizado. Ausente en listado.")
         List<WasteRecordResponse> wasteRecords,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "Suma de estimated_machine_cost de la fase recién guardada (preprensa, terminados o acabados). Ausente en GET, corte e impresión.")
@@ -242,6 +272,7 @@ public record ProductionOrderResponse(
                 ProductionOrderStatus.toWire(order.getStatus()),
                 order.getPriorityRank(),
                 order.isState(),
+                order.getEstimatesFrozenAt(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 order.getCreatedBy(),
@@ -259,9 +290,79 @@ public record ProductionOrderResponse(
                 order.getPlannedCutMakereadyQuantity(),
                 order.getPlannedOperationalMakereadyQuantity(),
                 order.getMachineUsages().stream().map(MachineUsageResponse::from).toList(),
+                order.getOutsourcedItemUsages().stream().map(OutsourcedItemUsageResponse::from).toList(),
                 order.getWasteRecords().stream().map(WasteRecordResponse::from).toList(),
                 order.getPhaseEstimatedMachineCost(),
                 order.getPhaseEstimatedWasteCost()
+        );
+    }
+
+    /**
+     * Ítem de GET /list: cabecera de tabla + operadores + tercerización + preprensa ligera.
+     * No serializa placas, corte, impresión, postprensa, cobro ni mermas de planta
+     * (esas colecciones solo van en GET /get/{id} al abrir la OP).
+     */
+    public static ProductionOrderResponse fromListItem(
+            ProductionOrder order,
+            int cantidadDisponible,
+            String customerOrderId,
+            String odpNumber,
+            String abonosNumber,
+            BigDecimal quotedPrice
+    ) {
+        BigDecimal totalToCharge = quotedPrice;
+        BigDecimal amountToCollect = amountToCollectFromParts(totalToCharge, order.getNegotiatedAdditionsTotal());
+        return new ProductionOrderResponse(
+                order.getProductionOrderId(),
+                order.getCompanyId(),
+                order.getOrderNumber(),
+                customerOrderId,
+                odpNumber,
+                abonosNumber,
+                order.getVersion(),
+                order.getClientId(),
+                order.getWorkName(),
+                order.getSellerId(),
+                order.getOrderDate(),
+                order.getRequestedQuantity(),
+                totalToCharge,
+                order.getNegotiatedAdditionsTotal(),
+                amountToCollect,
+                cantidadDisponible,
+                order.getProposalQuantity1(),
+                order.getProposalQuantity2(),
+                order.getSpecificationsCompletedAt(),
+                order.getCuttingCompletedAt(),
+                order.getPrintingCompletedAt(),
+                order.getFinishedProductsCompletedAt(),
+                order.getFinishingProcessesCompletedAt(),
+                order.getClientSuppliesPaperDefault(),
+                order.getRoundingMargin(),
+                ProductionOrderStatus.toWire(order.getStatus()),
+                order.getPriorityRank(),
+                order.isState(),
+                order.getEstimatesFrozenAt(),
+                order.getCreatedAt(),
+                order.getUpdatedAt(),
+                order.getCreatedBy(),
+                order.getUpdatedBy(),
+                PrepressResponse.forList(order.getPrepress()),
+                null,
+                order.getOperators().stream().map(OperatorResponse::from).toList(),
+                null,
+                order.getOutsourcedStages().stream().map(OutsourcedStageResponse::from).toList(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
         );
     }
 
@@ -274,6 +375,7 @@ public record ProductionOrderResponse(
         return production.add(additions);
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PrepressResponse(
             Boolean isNewDesign,
             String designName,
@@ -296,6 +398,39 @@ public record ProductionOrderResponse(
             BigDecimal prepressDiscountValue,
             LocalDateTime prepressCompletedAt
     ) {
+        /** Listado: solo nombre / diseño existente (columnas y estación). Sin costos de etapa. */
+        static PrepressResponse forList(PrepressDetails d) {
+            if (d == null) {
+                return null;
+            }
+            String designName = d.getDesignName();
+            String existingId = d.getExistingDesignOrderId();
+            if ((designName == null || designName.isBlank()) && (existingId == null || existingId.isBlank())) {
+                return null;
+            }
+            return new PrepressResponse(
+                    null,
+                    designName,
+                    existingId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+            );
+        }
+
         static PrepressResponse from(PrepressDetails d) {
             if (d == null) {
                 return null;
@@ -448,6 +583,12 @@ public record ProductionOrderResponse(
             BigDecimal platePrice,
             Integer quantity,
             Integer cavities,
+            @Schema(description = "Ancho del tamaño de papel que entra a máquina (cm)", example = "33.3")
+            BigDecimal sheetWidthCm,
+            @Schema(description = "Alto del tamaño de papel que entra a máquina (cm)", example = "48.3")
+            BigDecimal sheetHeightCm,
+            @Schema(description = "Máquina de impresión del registro; null en registros antiguos", example = "814ad646-c4fe-42fa-9f13-4a44823e6bee")
+            String printMachineId,
             Integer goodSizes,
             Integer surplus,
             Integer platesCount,
@@ -469,6 +610,9 @@ public record ProductionOrderResponse(
                     p.getPlatePrice(),
                     p.getQuantity(),
                     p.getCavities(),
+                    p.getSheetWidthCm(),
+                    p.getSheetHeightCm(),
+                    p.getPrintMachineId(),
                     p.getGoodSizes(),
                     p.getSurplus(),
                     p.getPlatesCount(),
@@ -733,6 +877,46 @@ public record ProductionOrderResponse(
         }
     }
 
+    @Schema(
+            name = "ProductionOrderOutsourcedItemUsageResponse",
+            description = "Tercerización por plancha (catalogItemId=__plate__ en preprensa/corte/impresión) "
+                    + "o plancha×ítem (terminados/acabados). Varios slots pueden compartir proveedor."
+    )
+    public record OutsourcedItemUsageResponse(
+            String productionOrderOutsourcedItemUsageId,
+            @Schema(allowableValues = {"preprensa", "corte-papel", "impresion", "terminados", "acabados"})
+            String phase,
+            String plateId,
+            @Schema(description = "Id de catálogo, o __plate__ si el slot es solo por plancha", example = "__plate__")
+            String catalogItemId,
+            String catalogItemNameSnapshot,
+            String supplierId,
+            String supplierName,
+            BigDecimal vendorCost,
+            BigDecimal markupPercent,
+            BigDecimal sellPrice
+    ) {
+        static OutsourcedItemUsageResponse from(OutsourcedItemUsage usage) {
+            return new OutsourcedItemUsageResponse(
+                    usage.getOutsourcedItemUsageId(),
+                    usage.getPhase(),
+                    usage.getPlateId(),
+                    usage.getCatalogItemId(),
+                    usage.getCatalogItemNameSnapshot(),
+                    usage.getSupplierId(),
+                    usage.getSupplierName(),
+                    usage.getVendorCost(),
+                    usage.getMarkupPercent(),
+                    usage.getSellPrice()
+            );
+        }
+    }
+
+    @Schema(
+            name = "ProductionOrderMachineUsageResponse",
+            description = "Uso de máquina por fase. En terminados/acabados el slot es plateId×catalogItemId "
+                    + "(permite la misma máquina en varios ítems) con plannedWastePercentage opcional."
+    )
     public record MachineUsageResponse(
             String productionOrderMachineUsageId,
             @Schema(allowableValues = {"preprensa", "corte-papel", "impresion", "terminados", "acabados"})
@@ -751,7 +935,15 @@ public record ProductionOrderResponse(
             @Schema(description = "Minutos reales de producción, capturados al cerrar la fase. null hasta entonces.")
             Integer actualRunMinutes,
             @Schema(description = "Calculado en la base con los minutos reales. null hasta capturarlos.")
-            BigDecimal actualMachineCost
+            BigDecimal actualMachineCost,
+            @Schema(description = "Plancha / corteRowKey del postpress. Obligatorio en terminados/acabados por ítem.")
+            String plateId,
+            @Schema(description = "Id de catálogo del terminado u operación de acabado. Obligatorio en esas fases.")
+            String catalogItemId,
+            @Schema(description = "Nombre del terminado/acabado al cotizar (trazabilidad UI).")
+            String catalogItemNameSnapshot,
+            @Schema(description = "Merma esperada (%) del slot (terminados/acabados). null fuera de esas fases.")
+            BigDecimal plannedWastePercentage
     ) {
         static MachineUsageResponse from(MachineUsage usage) {
             return new MachineUsageResponse(
@@ -765,7 +957,11 @@ public record ProductionOrderResponse(
                     usage.getEstimatedMachineCost(),
                     usage.getActualSetupMinutes(),
                     usage.getActualRunMinutes(),
-                    usage.getActualMachineCost()
+                    usage.getActualMachineCost(),
+                    usage.getPlateId(),
+                    usage.getCatalogItemId(),
+                    usage.getCatalogItemNameSnapshot(),
+                    usage.getPlannedWastePercentage()
             );
         }
     }

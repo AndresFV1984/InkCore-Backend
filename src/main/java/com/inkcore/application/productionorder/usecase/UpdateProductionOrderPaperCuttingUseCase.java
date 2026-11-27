@@ -40,6 +40,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
     private final ProductionOrderSupport support;
     private final ProductionOrderOperatorsApplier operatorsApplier;
     private final OutsourcedStagesApplier outsourcedStagesApplier;
+    private final OutsourcedItemUsagesApplier outsourcedItemUsagesApplier;
     private final PaperRepositoryPort paperRepository;
     private final PaperSupplierPriceRepositoryPort paperPriceRepository;
     private final PaperCutLayoutRepositoryPort paperCutLayoutRepository;
@@ -53,6 +54,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
             ProductionOrderSupport support,
             ProductionOrderOperatorsApplier operatorsApplier,
             OutsourcedStagesApplier outsourcedStagesApplier,
+            OutsourcedItemUsagesApplier outsourcedItemUsagesApplier,
             PaperRepositoryPort paperRepository,
             PaperSupplierPriceRepositoryPort paperPriceRepository,
             PaperCutLayoutRepositoryPort paperCutLayoutRepository,
@@ -65,6 +67,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         this.support = support;
         this.operatorsApplier = operatorsApplier;
         this.outsourcedStagesApplier = outsourcedStagesApplier;
+        this.outsourcedItemUsagesApplier = outsourcedItemUsagesApplier;
         this.paperRepository = paperRepository;
         this.paperPriceRepository = paperPriceRepository;
         this.paperCutLayoutRepository = paperCutLayoutRepository;
@@ -126,6 +129,11 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         order.setUpdatedAt(now);
         order.setUpdatedBy(userId);
         ProductionOrder saved = support.repository().save(order);
+        outsourcedItemUsagesApplier.applyPhase(
+                saved,
+                ProductionOrderCostingCoordinator.PHASE_CUTTING,
+                command.outsourcedItemUsages()
+        );
         return costing.afterCutting(saved, command.machineUsages(), command.plannedMakereadyQuantity());
     }
 
@@ -291,6 +299,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
 
         CompanyWasteSettings wasteSettings = costing.settingsFor(companyId);
         boolean chargePaper = !(clientPaper && !row.isMissingSupply());
+        BigDecimal effectiveCutValue = resolveCutValuePerSheet(row.getCutValue(), row.getPackageUnit());
 
         PaperCostCalculator.CostBreakdown breakdown = PaperCostCalculator.calculate(
                 goodSizes,
@@ -298,7 +307,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
                 chargePaper ? row.getSheetValue() : BigDecimal.ZERO,
                 chargePaper ? row.getFreightPerSheetSnapshot() : BigDecimal.ZERO,
                 true,
-                row.getCutValue(),
+                effectiveCutValue,
                 wasteSettings,
                 row.getPlannedWastePercentage(),
                 pricingSettings.ivaRate(),
@@ -313,8 +322,8 @@ public class UpdateProductionOrderPaperCuttingUseCase {
             row.setCalculatedSheetsCount(row.getMissingSheetsQuantity());
             row.setTotalPaperValue(ProductionOrderCalculator.calculateLineTotal(
                     row.getMissingSheetsQuantity(), row.getSheetValue()));
-            row.setTotalCutValue(ProductionOrderCalculator.calculateLineTotal(
-                    row.getMissingSheetsQuantity(), row.getCutValue()));
+            row.setTotalCutValue(calculateCutLineTotal(
+                    row.getMissingSheetsQuantity(), effectiveCutValue));
             if (goodSizes > 0) {
                 row.setCostPerPiece(money(row.getTotalPaperValue().add(row.getTotalCutValue())
                         .divide(BigDecimal.valueOf(goodSizes), 8, RoundingMode.HALF_UP)));
@@ -333,10 +342,10 @@ public class UpdateProductionOrderPaperCuttingUseCase {
 
         if (!chargePaper) {
             row.setTotalPaperValue(BigDecimal.ZERO);
-            row.setTotalCutValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getCutValue()));
+            row.setTotalCutValue(calculateCutLineTotal(sheets, effectiveCutValue));
         } else {
             row.setTotalPaperValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getSheetValue()));
-            row.setTotalCutValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getCutValue()));
+            row.setTotalCutValue(calculateCutLineTotal(sheets, effectiveCutValue));
         }
     }
 
@@ -354,14 +363,36 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         if (row.isMissingSupply() && row.getMissingSheetsQuantity() != null) {
             sheets = row.getMissingSheetsQuantity();
         }
+        BigDecimal effectiveCutValue = resolveCutValuePerSheet(row.getCutValue(), row.getPackageUnit());
         row.setCalculatedSheetsCount(sheets);
         if (clientPaper && !row.isMissingSupply()) {
             row.setTotalPaperValue(BigDecimal.ZERO);
-            row.setTotalCutValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getCutValue()));
+            row.setTotalCutValue(calculateCutLineTotal(sheets, effectiveCutValue));
         } else {
             row.setTotalPaperValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getSheetValue()));
-            row.setTotalCutValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getCutValue()));
+            row.setTotalCutValue(calculateCutLineTotal(sheets, effectiveCutValue));
         }
+    }
+
+    /**
+     * Valor de corte por pliego = valor de corte del despiece ÷ unidad de empaque del papel.
+     * Si no hay unidad de empaque válida (&gt; 0), se conserva el valor de corte del despiece.
+     */
+    private static BigDecimal resolveCutValuePerSheet(BigDecimal cutValue, Integer packageUnit) {
+        if (cutValue == null || cutValue.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        if (packageUnit == null || packageUnit <= 0) {
+            return cutValue;
+        }
+        return cutValue.divide(BigDecimal.valueOf(packageUnit), 6, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal calculateCutLineTotal(Integer sheets, BigDecimal cutValuePerSheet) {
+        if (sheets == null || sheets <= 0 || cutValuePerSheet == null || cutValuePerSheet.signum() <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return money(BigDecimal.valueOf(sheets).multiply(cutValuePerSheet));
     }
 
     private void snapshotPaperAndCut(
@@ -455,12 +486,17 @@ public class UpdateProductionOrderPaperCuttingUseCase {
             PriceRule rule = PriceRule.fromApiValue(priceRuleRaw);
             CompanyWasteSettings wasteSettings = costing.settingsFor(companyId);
             List<PaperCostCalculator.PriceCandidate> candidates = toCandidates(prices);
+            PaperSupplierPrice refPrice = resolvePrice(prices, input.supplierId());
+            BigDecimal quoteCutValue = resolveCutValuePerSheet(
+                    row.getCutValue(),
+                    refPrice != null ? refPrice.getPackageUnit() : null
+            );
             List<PaperCostCalculator.QuoteOption> options = PaperCostCalculator.selectAndQuote(
                     candidates,
                     rule,
                     goodSizes,
                     row.getPiecesPerSheet(),
-                    row.getCutValue(),
+                    quoteCutValue,
                     wasteSettings,
                     row.getPlannedWastePercentage(),
                     null,

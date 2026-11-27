@@ -6,7 +6,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 
-@Schema(name = "ProductionOrderCostSummarySuccessEnvelope", description = "Resumen de costo estimado contra real de una orden")
+@Schema(
+        name = "ProductionOrderCostSummarySuccessEnvelope",
+        description = "Resumen de costo estimado vs real, con freeze, baseline, costos reales y varianza por etapa"
+)
 public record ProductionOrderCostSummarySuccessEnvelope(
         @Schema(description = "Metadatos de la respuesta")
         ApiHeaders headers,

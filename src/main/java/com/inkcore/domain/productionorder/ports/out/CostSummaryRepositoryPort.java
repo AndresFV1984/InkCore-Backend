@@ -19,6 +19,10 @@ public interface CostSummaryRepositoryPort {
 
     void upsertQuotedPrice(String productionOrderId, String companyId, BigDecimal quotedPrice);
 
+    boolean isEstimatesFrozen(String companyId, String productionOrderId);
+
+    void markEstimatesFrozen(String productionOrderId, String companyId);
+
     List<ProfitabilityRow> findProfitability(
             String companyId,
             LocalDate from,

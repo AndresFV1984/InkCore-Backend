@@ -88,6 +88,10 @@ public class CreateProductionOrderUseCase {
             if (machine.getCostPerHour() == null) {
                 continue;
             }
+            // Subetapas de catálogo (p. ej. impresion-preajuste / CPC) no van a machine_usage de OP.
+            if (machine.getMachineType() == null || !machine.getMachineType().isOrderPhase()) {
+                continue;
+            }
             MachineUsage usage = new MachineUsage();
             usage.setCompanyId(order.getCompanyId());
             usage.setProductionOrderId(order.getProductionOrderId());

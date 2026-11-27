@@ -33,7 +33,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("InkCore API")
                         .description("")
-                        .version("0.0.85")
+                        .version("0.0.90")
                         .contact(new Contact().name("InkCore").email("admin@indicolors.com")))
                 .servers(List.of(
                         new Server().url(basePath).description("Context path local")
@@ -51,22 +51,29 @@ public class OpenApiConfig {
                         new Tag().name("Acabados").description("Gestión de acabados"),
                         new Tag().name("Papeles").description(
                                 "Catálogo (acceptsRemnants + minRemnant), precios, despieces, stock y remanentes "
-                                        + "(status alineado a OP; AVAILABLE usable en corte)."),
+                                        + "(status alineado a corte de papel; AVAILABLE usable en corte)."),
                         new Tag().name("Despieces").description("Catálogo de despieces / patrones de corte"),
                         new Tag().name("Tipos de plancha").description("Catálogo de tipos de plancha"),
                         new Tag().name("Precios de montaje").description("Catálogo de precios de montaje"),
                         new Tag().name("Tarifas por millar").description("Catálogo de tarifas por millar"),
-                        new Tag().name("Máquinas").description("Catálogo por fase: preferred, setupMinutes y costo/hora"),
+                        new Tag().name("Máquinas").description(
+                                "Catálogo por fase/CPC: preferred, setupMinutes, inkZones/usableWidthMm "
+                                        + "(obligatorios si impresion-preajuste) y costo/hora"),
                         new Tag().name("Mermas").description(
                                 "Rangos y default de merma por proceso; activo/inactivo por proceso. "
                                         + "Pliegos de arranque (makeready) se envían en corte/impresión de la OP "
                                         + "(plannedMakereadyQuantity)."),
                         new Tag().name("Órdenes de producción").description(
-                                "Wizard OP (OP-{n}). Detalle recalcula totalToCharge; listado lo lee de "
-                                        + "cost_summary.quoted_price. Tercerización (outsourcedStages): "
-                                        + "PENDING→DISPATCHED→IN_PROGRESS→COMPLETED. "
-                                        + "negotiatedAdditionsTotal / amountToCollect. IN_PROGRESS* crea "
-                                        + "customer_orders (ODP/ABN). ANULADA reemplaza CANCELLED."),
+                                "Wizard OP (OP-{n}). GET detalle = agregado completo (solo lectura); "
+                                        + "GET list = cabecera + tercerización/preprensa ligera "
+                                        + "(totalToCharge = quoted_price). Primer IN_PROGRESS* congela baseline "
+                                        + "(cost-baseline-lines / estimatesFrozenAt). Costos reales: actual-cost-lines. "
+                                        + "Preprensa/corte/impresión/terminados/acabados: outsourcedItemUsages por "
+                                        + "plateId×catalogItemId (__plate__ = solo plancha). "
+                                        + "Terminados/acabados: machineUsages por plateId×catalogItemId "
+                                        + "(merma plannedWastePercentage por slot). "
+                                        + "Tercerización PENDING→DISPATCHED→IN_PROGRESS→COMPLETED. "
+                                        + "IN_PROGRESS* crea customer_orders (ODP/ABN). ANULADA reemplaza CANCELLED."),
                         new Tag().name("Estación").description(
                                 "Bitácora de planta: inbox, eventos, intervalos y reportes. "
                                         + "complete-if-ready y admin-close-stages solo ADMIN "
@@ -83,6 +90,11 @@ public class OpenApiConfig {
                         new Tag().name("Estimación de tinta").description("Estimación de consumo de tinta CMYK/spot"),
                         new Tag().name("Archivos estimación tinta").description(
                                 "Presign PUT y URLs firmadas para inkEstimation en OP"),
+                        new Tag().name("Preajuste de tinta CPC").description(
+                                "Perfiles CPC (prensa/papel), jobs por OP y feedback de aperturas/densidades"),
+                        new Tag().name("Terminales de acceso").description(
+                                "Hikvision: CRUD, webhookBaseUrl, apply-config, sync, marcajes y bitácora "
+                                        + "(device_sync_logs). Webhook /hikvision/events/{token} está oculto."),
                         new Tag().name("Roles").description("Catálogo de roles"),
                         new Tag().name("Permisos").description("Catálogo de permisos")
                 ))

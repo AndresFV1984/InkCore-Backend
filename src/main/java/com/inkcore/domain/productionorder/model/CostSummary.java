@@ -26,6 +26,7 @@ public final class CostSummary {
     private final BigDecimal estimatedMargin;
     private final BigDecimal actualMargin;
     private final BigDecimal actualMarginPct;
+    private final boolean estimatesFrozen;
     private final LocalDateTime updatedAt;
 
     public CostSummary(
@@ -46,6 +47,7 @@ public final class CostSummary {
             BigDecimal estimatedMargin,
             BigDecimal actualMargin,
             BigDecimal actualMarginPct,
+            boolean estimatesFrozen,
             LocalDateTime updatedAt
     ) {
         this.productionOrderId = productionOrderId;
@@ -65,6 +67,7 @@ public final class CostSummary {
         this.estimatedMargin = estimatedMargin;
         this.actualMargin = actualMargin;
         this.actualMarginPct = actualMarginPct;
+        this.estimatesFrozen = estimatesFrozen;
         this.updatedAt = updatedAt;
     }
 
@@ -134,6 +137,10 @@ public final class CostSummary {
 
     public BigDecimal getActualMarginPct() {
         return actualMarginPct;
+    }
+
+    public boolean isEstimatesFrozen() {
+        return estimatesFrozen;
     }
 
     public LocalDateTime getUpdatedAt() {

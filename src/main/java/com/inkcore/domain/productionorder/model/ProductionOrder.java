@@ -50,6 +50,7 @@ public final class ProductionOrder {
 
     private String status;
     private boolean state;
+    private LocalDateTime estimatesFrozenAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String createdBy;
@@ -65,6 +66,7 @@ public final class ProductionOrder {
     private List<PrintConfig> prints = new ArrayList<>();
     private List<PostpressRecord> postpressRecords = new ArrayList<>();
     private List<MachineUsage> machineUsages = new ArrayList<>();
+    private List<OutsourcedItemUsage> outsourcedItemUsages = new ArrayList<>();
     private List<WasteRecord> wasteRecords = new ArrayList<>();
     private BigDecimal plannedOperationalWastePercentage;
     private BigDecimal plannedCutMakereadyQuantity;
@@ -433,6 +435,18 @@ public final class ProductionOrder {
         this.state = state;
     }
 
+    public LocalDateTime getEstimatesFrozenAt() {
+        return estimatesFrozenAt;
+    }
+
+    public void setEstimatesFrozenAt(LocalDateTime estimatesFrozenAt) {
+        this.estimatesFrozenAt = estimatesFrozenAt;
+    }
+
+    public boolean isEstimatesFrozen() {
+        return estimatesFrozenAt != null;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -543,6 +557,16 @@ public final class ProductionOrder {
 
     public void setMachineUsages(List<MachineUsage> machineUsages) {
         this.machineUsages = machineUsages == null ? new ArrayList<>() : new ArrayList<>(machineUsages);
+    }
+
+    public List<OutsourcedItemUsage> getOutsourcedItemUsages() {
+        return outsourcedItemUsages;
+    }
+
+    public void setOutsourcedItemUsages(List<OutsourcedItemUsage> outsourcedItemUsages) {
+        this.outsourcedItemUsages = outsourcedItemUsages == null
+                ? new ArrayList<>()
+                : new ArrayList<>(outsourcedItemUsages);
     }
 
     public List<WasteRecord> getWasteRecords() {

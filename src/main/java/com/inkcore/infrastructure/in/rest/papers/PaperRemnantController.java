@@ -41,7 +41,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/papers/{paperId}/remnants")
-@Tag(name = "Papeles", description = "Catálogo (acceptsRemnants + minRemnant), precios, despieces, stock y remanentes (status alineado a OP; AVAILABLE usable en corte).")
+@Tag(name = "Papeles", description = "Catálogo (acceptsRemnants + minRemnant), precios, despieces, stock y remanentes (status alineado a corte de papel; AVAILABLE usable en corte).")
 @SecurityRequirement(name = "bearerAuth")
 public class PaperRemnantController {
 
@@ -133,8 +133,9 @@ public class PaperRemnantController {
                     + "acceptsRemnants / minRemnantWidth/Height/Unit del papel son guía de UI; "
                     + "el backend no bloquea medidas por debajo del mínimo (casos especiales). "
                     + "Solo exige que el papel exista. "
-                    + "status se alinea a la OP origen (COMPLETED→AVAILABLE); si no hay OP, default PENDING "
-                    + "(igual que OP nueva). state es legacy (true solo si status=AVAILABLE)."
+                    + "status se alinea a la etapa de corte de la OP origen (planta: PENDING / "
+                    + "IN_PROGRESS_CUTTING / AVAILABLE; tercerizado: PENDING / IN_PROGRESS / AVAILABLE); "
+                    + "si no hay OP, default PENDING. state es legacy (true solo si status=AVAILABLE)."
     )
     @ApiResponse(
             responseCode = "201",

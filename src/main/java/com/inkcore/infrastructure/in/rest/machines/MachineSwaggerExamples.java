@@ -3,6 +3,7 @@ package com.inkcore.infrastructure.in.rest.machines;
 final class MachineSwaggerExamples {
 
     static final String MACHINE_ID = "814ad646-c4fe-42fa-9f13-4a44823e6bee";
+    static final String CPC_MACHINE_ID = "machine-seed-impresion-preajuste-001";
 
     static final String REGISTER_BODY = """
             {
@@ -18,7 +19,29 @@ final class MachineSwaggerExamples {
               "productiveHoursPerYear": 1600.00,
               "setupMinutes": 15,
               "preferred": true,
-              "state": true
+              "state": true,
+              "inkZones": null,
+              "usableWidthMm": null
+            }
+            """;
+
+    static final String REGISTER_BODY_CPC = """
+            {
+              "name": "Heidelberg GTO VP 52 (36 × 52 cm)",
+              "machineType": "impresion-preajuste",
+              "manufacturer": "Heidelberg",
+              "model": "GTO VP 52",
+              "purchaseCost": 45000000.00,
+              "usefulLifeYears": 10.00,
+              "annualMaintenanceCost": 1200000.00,
+              "monthlyOperatorCost": 0.00,
+              "energyCostPerHour": 2000.00,
+              "productiveHoursPerYear": 1600.00,
+              "setupMinutes": 10,
+              "preferred": true,
+              "state": true,
+              "inkZones": 16,
+              "usableWidthMm": 520
             }
             """;
 
@@ -36,7 +59,9 @@ final class MachineSwaggerExamples {
               "productiveHoursPerYear": 1600.00,
               "setupMinutes": 20,
               "preferred": true,
-              "state": true
+              "state": true,
+              "inkZones": null,
+              "usableWidthMm": null
             }
             """;
 
@@ -64,6 +89,8 @@ final class MachineSwaggerExamples {
                 "productiveHoursPerYear": 1600.00,
                 "costPerHour": 54375.00,
                 "setupMinutes": 15,
+                "inkZones": null,
+                "usableWidthMm": null,
                 "preferred": true,
                 "state": true,
                 "creationDate": "2026-09-24",
@@ -96,6 +123,8 @@ final class MachineSwaggerExamples {
                 "productiveHoursPerYear": 1600.00,
                 "costPerHour": 54687.50,
                 "setupMinutes": 20,
+                "inkZones": null,
+                "usableWidthMm": null,
                 "preferred": true,
                 "state": true,
                 "creationDate": "2026-09-24",
@@ -130,6 +159,30 @@ final class MachineSwaggerExamples {
                     "productiveHoursPerYear": 1600.00,
                     "costPerHour": 54375.00,
                     "setupMinutes": 15,
+                    "inkZones": null,
+                    "usableWidthMm": null,
+                    "preferred": true,
+                    "state": true,
+                    "creationDate": "2026-09-24",
+                    "updatedAt": "2026-09-24T12:00:00"
+                  },
+                  {
+                    "machineId": "machine-seed-impresion-preajuste-001",
+                    "companyId": "company-seed-001",
+                    "name": "Heidelberg GTO VP 52 (36 × 52 cm)",
+                    "machineType": "impresion-preajuste",
+                    "manufacturer": "Heidelberg",
+                    "model": "GTO VP 52",
+                    "purchaseCost": 45000000.00,
+                    "usefulLifeYears": 10.00,
+                    "annualMaintenanceCost": 1200000.00,
+                    "monthlyOperatorCost": 0.00,
+                    "energyCostPerHour": 2000.00,
+                    "productiveHoursPerYear": 1600.00,
+                    "costPerHour": 4062.50,
+                    "setupMinutes": 10,
+                    "inkZones": 16,
+                    "usableWidthMm": 520,
                     "preferred": true,
                     "state": true,
                     "creationDate": "2026-09-24",
@@ -138,7 +191,7 @@ final class MachineSwaggerExamples {
                 ],
                 "page": 0,
                 "size": 20,
-                "totalElements": 1,
+                "totalElements": 2,
                 "totalPages": 1,
                 "hasNext": false
               }

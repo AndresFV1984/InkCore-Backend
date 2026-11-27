@@ -73,8 +73,11 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
         useCase = new UpdateProductionOrderPaperCuttingUseCase(
                 support,
                 new ProductionOrderOperatorsApplier(userRepository),
-                new OutsourcedStagesApplier(org.mockito.Mockito.mock(
-                        com.inkcore.application.station.StationOrderProgressService.class)),
+                new OutsourcedStagesApplier(
+                        org.mockito.Mockito.mock(
+                                com.inkcore.application.station.StationOrderProgressService.class),
+                        org.mockito.Mockito.mock(PaperRemnantStatusSync.class)),
+                org.mockito.Mockito.mock(OutsourcedItemUsagesApplier.class),
                 paperRepository,
                 paperPriceRepository,
                 paperCutLayoutRepository,
@@ -311,7 +314,7 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
             List<UpdateProductionOrderPaperCuttingCommand.PaperRowInput> rows
     ) {
         return new UpdateProductionOrderPaperCuttingCommand(
-                2L, false, 2, true, null, null, "%", BigDecimal.ZERO, rows, null, null, null
+                2L, false, 2, true, null, null, "%", BigDecimal.ZERO, rows, null, null, null, null
         );
     }
 

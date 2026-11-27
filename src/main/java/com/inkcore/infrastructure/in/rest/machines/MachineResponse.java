@@ -15,7 +15,12 @@ public record MachineResponse(
         String companyId,
         @Schema(example = "Offset Heidelberg 4 colores")
         String name,
-        @Schema(allowableValues = {"preprensa", "corte-papel", "impresion", "terminados", "acabados"}, example = "impresion")
+        @Schema(
+                allowableValues = {
+                        "preprensa", "corte-papel", "impresion", "impresion-preajuste", "terminados", "acabados"
+                },
+                example = "impresion"
+        )
         String machineType,
         @Schema(example = "Heidelberg")
         String manufacturer,
@@ -37,6 +42,18 @@ public record MachineResponse(
         BigDecimal costPerHour,
         @Schema(description = "Minutos de arranque por defecto al precargar en OP", example = "15")
         int setupMinutes,
+        @Schema(description = "Zonas de tintero CPC (solo impresion-preajuste)", example = "16")
+        Integer inkZones,
+        @Schema(description = "Ancho útil CPC en mm (solo impresion-preajuste)", example = "520")
+        BigDecimal usableWidthMm,
+        @Schema(description = "Hoja máxima: ancho (mm). Solo máquinas de impresión; null si no está configurada.", example = "520")
+        BigDecimal maxSheetWidthMm,
+        @Schema(description = "Hoja máxima: alto (mm).", example = "360")
+        BigDecimal maxSheetHeightMm,
+        @Schema(description = "Hoja mínima: ancho (mm); opcional.", example = "210")
+        BigDecimal minSheetWidthMm,
+        @Schema(description = "Hoja mínima: alto (mm); opcional.", example = "148")
+        BigDecimal minSheetHeightMm,
         @Schema(description = "true=preferida de la fase (solo una por machineType)", example = "true")
         boolean preferred,
         @Schema(description = "true=activa, false=inactiva", example = "true")
@@ -60,6 +77,12 @@ public record MachineResponse(
                 machine.getProductiveHoursPerYear(),
                 machine.getCostPerHour(),
                 machine.getSetupMinutes(),
+                machine.getInkZones(),
+                machine.getUsableWidthMm(),
+                machine.getPrintSheetLimits().maxWidthMm(),
+                machine.getPrintSheetLimits().maxHeightMm(),
+                machine.getPrintSheetLimits().minWidthMm(),
+                machine.getPrintSheetLimits().minHeightMm(),
                 machine.isPreferred(),
                 machine.isState(),
                 machine.getCreationDate(),

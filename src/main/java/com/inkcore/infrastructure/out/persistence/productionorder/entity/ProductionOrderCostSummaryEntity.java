@@ -64,6 +64,9 @@ public class ProductionOrderCostSummaryEntity {
     @Column(name = "actual_margin_pct", precision = 6, scale = 2, insertable = false, updatable = false)
     private BigDecimal actualMarginPct;
 
+    @Column(name = "estimates_frozen", nullable = false)
+    private boolean estimatesFrozen;
+
     @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime updatedAt;
 
@@ -133,6 +136,10 @@ public class ProductionOrderCostSummaryEntity {
 
     public BigDecimal getActualMarginPct() {
         return actualMarginPct;
+    }
+
+    public boolean isEstimatesFrozen() {
+        return estimatesFrozen;
     }
 
     public LocalDateTime getUpdatedAt() {

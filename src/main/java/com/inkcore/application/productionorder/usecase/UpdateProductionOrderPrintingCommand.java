@@ -13,7 +13,8 @@ public record UpdateProductionOrderPrintingCommand(
         List<MachineUsageInput> machineUsages,
         List<PrintInput> prints,
         BigDecimal plannedMakereadyQuantity,
-        OutsourcedStageCommand outsourcedPricing
+        OutsourcedStageCommand outsourcedPricing,
+        List<OutsourcedItemUsageInput> outsourcedItemUsages
 ) {
     public record PrintInput(
             String printId,
@@ -37,10 +38,20 @@ public record UpdateProductionOrderPrintingCommand(
             List<String> reverseInks,
             String basicFlipType,
             String basicThousandRateId,
+            BigDecimal basicRatePrice,
+            BigDecimal basicRateGripperFlipPrice,
+            BigDecimal basicRateSquareFlipPrice,
+            BigDecimal basicCalculatedThousands,
+            BigDecimal basicPrintingPrice,
             String pantoneFlipType,
             Boolean clientSuppliesPantoneInk,
             BigDecimal pantoneInkChargePrice,
-            String pantoneThousandRateId
+            String pantoneThousandRateId,
+            BigDecimal pantoneRatePrice,
+            BigDecimal pantoneRateGripperFlipPrice,
+            BigDecimal pantoneRateSquareFlipPrice,
+            BigDecimal pantoneCalculatedThousands,
+            BigDecimal pantonePrintingPrice
     ) {
     }
 }

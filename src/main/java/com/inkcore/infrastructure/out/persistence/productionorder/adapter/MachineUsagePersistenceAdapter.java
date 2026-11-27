@@ -74,6 +74,7 @@ public class MachineUsagePersistenceAdapter implements MachineUsageRepositoryPor
             entity.setEstimatedRunMinutes(usage.getEstimatedRunMinutes());
             entity.setActualSetupMinutes(usage.getActualSetupMinutes());
             entity.setActualRunMinutes(usage.getActualRunMinutes());
+            entity.setPlannedWastePercentage(usage.getPlannedWastePercentage());
             entity.setUpdatedAt(usage.getUpdatedAt());
         }
         ProductionOrderMachineUsageEntity stored = repository.save(entity);
@@ -89,16 +90,18 @@ public class MachineUsagePersistenceAdapter implements MachineUsageRepositoryPor
         List<ProductionOrderMachineUsageEntity> previous = companyId == null
                 ? List.of()
                 : repository.findAllByCompanyIdAndProductionOrderIdAndPhase(companyId, productionOrderId, phase);
-        Map<String, ProductionOrderMachineUsageEntity> byMachine = new LinkedHashMap<>();
+        Map<String, ProductionOrderMachineUsageEntity> bySlot = new LinkedHashMap<>();
         for (ProductionOrderMachineUsageEntity entity : previous) {
-            byMachine.put(entity.getMachineId(), entity);
+            bySlot.put(slotKey(entity.getPlateId(), entity.getCatalogItemId(), entity.getMachineId()), entity);
         }
         repository.deleteByProductionOrderIdAndPhase(productionOrderId, phase);
         entityManager.flush();
 
         List<MachineUsage> saved = new ArrayList<>();
         for (MachineUsage usage : usages) {
-            ProductionOrderMachineUsageEntity prior = byMachine.get(usage.getMachineId());
+            ProductionOrderMachineUsageEntity prior = bySlot.get(
+                    slotKey(usage.getPlateId(), usage.getCatalogItemId(), usage.getMachineId())
+            );
             if (prior != null) {
                 if (usage.getActualSetupMinutes() == null) {
                     usage.setActualSetupMinutes(prior.getActualSetupMinutes());
@@ -119,12 +122,24 @@ public class MachineUsagePersistenceAdapter implements MachineUsageRepositoryPor
         return saved;
     }
 
+    private static String slotKey(String plateId, String catalogItemId, String machineId) {
+        String plate = plateId == null ? "" : plateId.trim();
+        String catalog = catalogItemId == null ? "" : catalogItemId.trim();
+        if (!plate.isEmpty() && !catalog.isEmpty()) {
+            return plate + '\u0001' + catalog;
+        }
+        return "machine:" + (machineId == null ? "" : machineId.trim());
+    }
+
     private ProductionOrderMachineUsageEntity toNewEntity(MachineUsage usage) {
         ProductionOrderMachineUsageEntity entity = new ProductionOrderMachineUsageEntity();
         entity.setProductionOrderMachineUsageId(usage.getMachineUsageId());
         entity.setCompanyId(usage.getCompanyId());
         entity.setProductionOrderId(usage.getProductionOrderId());
         entity.setPhase(usage.getPhase());
+        entity.setPlateId(blankToNull(usage.getPlateId()));
+        entity.setCatalogItemId(blankToNull(usage.getCatalogItemId()));
+        entity.setCatalogItemNameSnapshot(blankToNull(usage.getCatalogItemNameSnapshot()));
         entity.setMachineId(usage.getMachineId());
         entity.setMachineNameSnapshot(usage.getMachineNameSnapshot());
         entity.setCostPerHourSnapshot(usage.getCostPerHourSnapshot());
@@ -132,6 +147,7 @@ public class MachineUsagePersistenceAdapter implements MachineUsageRepositoryPor
         entity.setEstimatedRunMinutes(usage.getEstimatedRunMinutes());
         entity.setActualSetupMinutes(usage.getActualSetupMinutes());
         entity.setActualRunMinutes(usage.getActualRunMinutes());
+        entity.setPlannedWastePercentage(usage.getPlannedWastePercentage());
         entity.setCreatedAt(usage.getCreatedAt());
         entity.setUpdatedAt(usage.getUpdatedAt());
         return entity;
@@ -143,6 +159,9 @@ public class MachineUsagePersistenceAdapter implements MachineUsageRepositoryPor
         usage.setCompanyId(entity.getCompanyId());
         usage.setProductionOrderId(entity.getProductionOrderId());
         usage.setPhase(entity.getPhase());
+        usage.setPlateId(entity.getPlateId());
+        usage.setCatalogItemId(entity.getCatalogItemId());
+        usage.setCatalogItemNameSnapshot(entity.getCatalogItemNameSnapshot());
         usage.setMachineId(entity.getMachineId());
         usage.setMachineNameSnapshot(entity.getMachineNameSnapshot());
         usage.setCostPerHourSnapshot(entity.getCostPerHourSnapshot());
@@ -152,8 +171,17 @@ public class MachineUsagePersistenceAdapter implements MachineUsageRepositoryPor
         usage.setActualSetupMinutes(entity.getActualSetupMinutes());
         usage.setActualRunMinutes(entity.getActualRunMinutes());
         usage.setActualMachineCost(entity.getActualMachineCost());
+        usage.setPlannedWastePercentage(entity.getPlannedWastePercentage());
         usage.setCreatedAt(entity.getCreatedAt());
         usage.setUpdatedAt(entity.getUpdatedAt());
         return usage;
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

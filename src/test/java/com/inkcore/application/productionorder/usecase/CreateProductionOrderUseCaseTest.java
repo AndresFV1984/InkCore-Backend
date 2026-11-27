@@ -5,6 +5,7 @@ import com.inkcore.domain.client.model.Client;
 import com.inkcore.domain.client.ports.out.ClientRepositoryPort;
 import com.inkcore.domain.machine.model.Machine;
 import com.inkcore.domain.machine.model.MachineType;
+import com.inkcore.domain.machine.model.PrintSheetLimits;
 import com.inkcore.domain.machine.ports.out.MachineRepositoryPort;
 import com.inkcore.domain.productionorder.model.MachineUsage;
 import com.inkcore.domain.productionorder.model.ProductionOrder;
@@ -138,6 +139,9 @@ class CreateProductionOrderUseCaseTest {
                 new BigDecimal("1600"),
                 new BigDecimal("50.00"),
                 15,
+                null,
+                null,
+                PrintSheetLimits.NONE,
                 true,
                 true,
                 LocalDate.of(2026, 1, 1),

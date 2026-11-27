@@ -31,6 +31,7 @@ class UpdateProductionOrderStatusUseCaseTest {
     @Mock CustomerOrderRepositoryPort customerOrderRepository;
     @Mock PaperRemnantStockSync remnantStockSync;
     @Mock PaperRemnantStatusSync remnantStatusSync;
+    @Mock FreezeProductionOrderEstimatesUseCase freezeEstimatesUseCase;
     @Mock Authentication authentication;
     @Mock com.inkcore.domain.productionorder.ports.out.ProductionOrderRepositoryPort repository;
 
@@ -39,7 +40,7 @@ class UpdateProductionOrderStatusUseCaseTest {
     @BeforeEach
     void setUp() {
         useCase = new UpdateProductionOrderStatusUseCase(
-                support, customerOrderRepository, remnantStockSync, remnantStatusSync);
+                support, customerOrderRepository, remnantStockSync, remnantStatusSync, freezeEstimatesUseCase);
     }
 
     @Test
@@ -118,6 +119,7 @@ class UpdateProductionOrderStatusUseCaseTest {
         when(customerOrderRepository.findByProductionOrderId("company-1", "op-1")).thenReturn(Optional.empty());
         when(customerOrderRepository.allocateNextOdpSequence("company-1")).thenReturn(7L);
         when(customerOrderRepository.save(any(CustomerOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(freezeEstimatesUseCase.execute(any(ProductionOrder.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UpdateProductionOrderStatusUseCase.Result result = useCase.execute(
                 "op-1",
@@ -130,6 +132,7 @@ class UpdateProductionOrderStatusUseCaseTest {
         assertEquals("ODP-7", result.customerOrder().getOdpNumber());
         assertEquals("op-1", result.customerOrder().getProductionOrderId());
         assertEquals("client-1", result.customerOrder().getClientId());
+        verify(freezeEstimatesUseCase).execute(any(ProductionOrder.class));
         verify(customerOrderRepository).save(any(CustomerOrder.class));
     }
 

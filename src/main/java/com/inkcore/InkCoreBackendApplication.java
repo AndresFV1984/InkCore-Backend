@@ -1,6 +1,7 @@
 package com.inkcore;
 
 import com.inkcore.infrastructure.config.ColorConversionProperties;
+import com.inkcore.infrastructure.config.DeviceProperties;
 import com.inkcore.infrastructure.config.InkEstimationProperties;
 import com.inkcore.infrastructure.config.ObjectStorageProperties;
 import com.inkcore.infrastructure.config.PasswordPolicyProperties;
@@ -18,7 +19,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
         PasswordPolicyProperties.class,
         ColorConversionProperties.class,
         InkEstimationProperties.class,
-        ObjectStorageProperties.class
+        ObjectStorageProperties.class,
+        DeviceProperties.class
 })
 public class InkCoreBackendApplication {
 

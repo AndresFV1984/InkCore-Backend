@@ -13,7 +13,9 @@ public record UpdateProductionOrderPostpressCommand(
         List<PostpressRecordInput> records,
         List<MachineUsageInput> machineUsages,
         BigDecimal plannedWastePercentage,
-        OutsourcedStageCommand outsourcedPricing
+        OutsourcedStageCommand outsourcedPricing,
+        /** null = no modifica; [] limpia los slots de la fase. */
+        List<OutsourcedItemUsageInput> outsourcedItemUsages
 ) {
     public record PostpressRecordInput(
             String recordId,
@@ -27,8 +29,12 @@ public record UpdateProductionOrderPostpressCommand(
             String lineId,
             String catalogItemId,
             String source,
+            BigDecimal valuePerCm2,
+            BigDecimal minCost,
             BigDecimal areaFactor,
             Integer goodSizes,
+            BigDecimal calculatedPrice,
+            BigDecimal chargedPrice,
             Boolean positive,
             Boolean cliche
     ) {

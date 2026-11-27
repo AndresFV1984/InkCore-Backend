@@ -1,5 +1,6 @@
 package com.inkcore.application.paper.usecase;
 
+import com.inkcore.application.productionorder.usecase.PaperRemnantStatusSync;
 import com.inkcore.domain.paper.model.PaperRemnant;
 import com.inkcore.domain.paper.model.PaperRemnantStatus;
 import com.inkcore.domain.paper.ports.out.PaperRemnantRepositoryPort;
@@ -18,6 +19,7 @@ public class CreatePaperRemnantUseCase {
 
     private final PaperRemnantRepositoryPort repository;
     private final ProductionOrderRepositoryPort productionOrderRepository;
+    private final PaperRemnantStatusSync remnantStatusSync;
     private final PaperAccess access;
     private final PaperSupport support;
     private final Clock clock;
@@ -25,12 +27,14 @@ public class CreatePaperRemnantUseCase {
     public CreatePaperRemnantUseCase(
             PaperRemnantRepositoryPort repository,
             ProductionOrderRepositoryPort productionOrderRepository,
+            PaperRemnantStatusSync remnantStatusSync,
             PaperAccess access,
             PaperSupport support,
             Clock clock
     ) {
         this.repository = repository;
         this.productionOrderRepository = productionOrderRepository;
+        this.remnantStatusSync = remnantStatusSync;
         this.access = access;
         this.support = support;
         this.clock = clock;
@@ -65,8 +69,8 @@ public class CreatePaperRemnantUseCase {
     }
 
     /**
-     * Prioridad: status explícito → state legacy → estado de la OP origen (COMPLETED→AVAILABLE)
-     * → sin OP: {@link PaperRemnantStatus#PENDING} (misma regla que OP nueva).
+     * Prioridad: status explícito → state legacy → estado de corte de la OP origen
+     * → sin OP: {@link PaperRemnantStatus#PENDING}.
      */
     private PaperRemnantStatus resolveInitialStatus(
             String companyId,
@@ -84,7 +88,7 @@ public class CreatePaperRemnantUseCase {
         }
         return productionOrderRepository.findById(sourceOrderId)
                 .filter(order -> companyId.equals(order.getCompanyId()))
-                .map(order -> PaperRemnantStatus.fromProductionOrderStatusWire(order.getStatus()))
+                .map(remnantStatusSync::resolveTarget)
                 .orElse(PaperRemnantStatus.PENDING);
     }
 

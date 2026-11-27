@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -13,6 +14,9 @@ import java.util.List;
 import java.util.Map;
 
 public final class ProductionOrderRequests {
+    /** Largo máximo de detail en production_order_plates (VARCHAR(100)). */
+    public static final int PLATE_DETAIL_MAX_LENGTH = 100;
+
 
     private ProductionOrderRequests() {
     }
@@ -94,6 +98,53 @@ public final class ProductionOrderRequests {
                     allowableValues = {"PENDING", "DISPATCHED", "IN_PROGRESS", "COMPLETED"}
             )
             String fulfillmentStatus
+    ) {
+    }
+
+    @Schema(
+            name = "OutsourcedFulfillmentCycleRequest",
+            description = "Parche de ciclo operativo para una etapa ya tercerizada (menú Tercerización)."
+    )
+    public record OutsourcedFulfillmentCycleRequest(
+            @Schema(
+                    description = "Etapa",
+                    example = "FINISHED_PRODUCTS",
+                    allowableValues = {
+                            "PREPRESS", "CUTTING", "PRINTING",
+                            "FINISHED_PRODUCTS", "FINISHING_PROCESSES"
+                    },
+                    requiredMode = Schema.RequiredMode.REQUIRED
+            )
+            @NotBlank String stage,
+            @Schema(description = "Fecha de envío al proveedor", example = "2026-10-20")
+            java.time.LocalDate sentAt,
+            @Schema(description = "Qué se entrega al proveedor", example = "1200 pliegos para barniz UV")
+            String sentDescription,
+            @Schema(description = "Retorno esperado", example = "2026-10-25")
+            java.time.LocalDate expectedReturnAt,
+            @Schema(description = "Fecha de recepción en planta", example = "2026-10-24")
+            java.time.LocalDate receivedAt,
+            @Schema(description = "Usuario que registró la recepción", example = "user-admin")
+            String receivedByUserId,
+            @Schema(
+                    description = "PENDING|DISPATCHED|IN_PROGRESS|COMPLETED",
+                    example = "DISPATCHED",
+                    allowableValues = {"PENDING", "DISPATCHED", "IN_PROGRESS", "COMPLETED"}
+            )
+            String fulfillmentStatus
+    ) {
+    }
+
+    @Schema(
+            name = "UpdateOutsourcedFulfillmentRequest",
+            description = "Flujo independiente del menú Tercerización. Solo ciclo operativo; "
+                    + "no modifica cobro, slots ni pasos del wizard de Producción."
+    )
+    public record UpdateOutsourcedFulfillmentRequest(
+            @Schema(description = "Versión optimista actual", example = "6", requiredMode = Schema.RequiredMode.REQUIRED)
+            @NotNull Long version,
+            @Schema(description = "Etapas a actualizar (mismas fechas/estado por proveedor×OP)", requiredMode = Schema.RequiredMode.REQUIRED)
+            @NotNull @Valid List<OutsourcedFulfillmentCycleRequest> stages
     ) {
     }
 
@@ -198,13 +249,16 @@ public final class ProductionOrderRequests {
             Boolean completed,
             @Valid List<OperatorRequest> operators,
             String operatorUserId,
-            List<PlateRequest> plates,
+            @Valid List<PlateRequest> plates,
             @Schema(description = "Máquinas de preprensa. null no modifica; [] quita las máquinas de la fase.")
             List<MachineUsageRequest> machineUsages,
             @Schema(description = "Porcentaje de merma operativa sobre las planchas. Si se omite, se usa el default de la compañía (sugerencia inicial 3%).", example = "3.00")
             BigDecimal plannedWastePercentage,
             @Schema(description = "Tercerización de preprensa. null = no modifica.")
-            OutsourcedStageRequest outsourcedPricing
+            OutsourcedStageRequest outsourcedPricing,
+            @Schema(description = "Slots de tercerización por plancha (catalogItemId = __plate__). "
+                    + "null no modifica; [] limpia los de la fase. Varias planchas pueden compartir supplierId.")
+            List<OutsourcedItemUsageRequest> outsourcedItemUsages
     ) {
     }
 
@@ -219,8 +273,34 @@ public final class ProductionOrderRequests {
             @Schema(description = "Minutos estimados de arranque (default: setupMinutes del catálogo)", example = "15")
             Integer estimatedSetupMinutes,
             @Schema(description = "Minutos estimados de producción", example = "120")
-            Integer estimatedRunMinutes
+            Integer estimatedRunMinutes,
+            @Schema(description = "Plancha / corteRowKey del postpress. Obligatorio en terminados/acabados por ítem.")
+            String plateId,
+            @Schema(description = "Id de catálogo del terminado u operación de acabado.")
+            String catalogItemId,
+            @Schema(description = "Nombre del terminado/acabado al cotizar (opcional).")
+            String catalogItemNameSnapshot,
+            @Schema(description = "Merma esperada (%) del slot (terminados/acabados). Opcional.", example = "3.00")
+            BigDecimal plannedWastePercentage
     ) {
+        public MachineUsageRequest(
+                String machineId,
+                Integer estimatedSetupMinutes,
+                Integer estimatedRunMinutes
+        ) {
+            this(machineId, estimatedSetupMinutes, estimatedRunMinutes, null, null, null, null);
+        }
+
+        public MachineUsageRequest(
+                String machineId,
+                Integer estimatedSetupMinutes,
+                Integer estimatedRunMinutes,
+                String plateId,
+                String catalogItemId,
+                String catalogItemNameSnapshot
+        ) {
+            this(machineId, estimatedSetupMinutes, estimatedRunMinutes, plateId, catalogItemId, catalogItemNameSnapshot, null);
+        }
     }
 
     @Schema(name = "ProductionOrderPlateRequest")
@@ -234,8 +314,17 @@ public final class ProductionOrderRequests {
             Integer quantity,
             @Schema(example = "4")
             Integer cavities,
+            @Schema(description = "Ancho del tamaño de papel que entra a máquina (cm)", example = "33.3")
+            BigDecimal sheetWidthCm,
+            @Schema(description = "Alto del tamaño de papel que entra a máquina (cm)", example = "48.3")
+            BigDecimal sheetHeightCm,
+            @Schema(description = "Máquina de impresión del registro (catálogo de máquinas de impresión). "
+                    + "Obligatoria en registros nuevos; los antiguos pueden quedar sin máquina. "
+                    + "Se valida el tamaño hoja contra los límites configurados de la máquina.", example = "814ad646-c4fe-42fa-9f13-4a44823e6bee")
+            String printMachineId,
             Integer surplus,
             Integer platesCount,
+            @Size(max = PLATE_DETAIL_MAX_LENGTH, message = "debe tener máximo {max} caracteres")
             String detail,
             String observation,
             Boolean manualEntry,
@@ -266,7 +355,10 @@ public final class ProductionOrderRequests {
             @Schema(description = "Pliegos fijos de arranque. Si se omite, se usan los de la compañía (inicial 0). Se suman al porcentaje, no lo reemplazan.", example = "0.00")
             BigDecimal plannedMakereadyQuantity,
             @Schema(description = "Tercerización de corte. null = no modifica.")
-            OutsourcedStageRequest outsourcedPricing
+            OutsourcedStageRequest outsourcedPricing,
+            @Schema(description = "Slots de tercerización por plancha (catalogItemId = __plate__). "
+                    + "null no modifica; [] limpia los de la fase. Varias planchas pueden compartir supplierId.")
+            List<OutsourcedItemUsageRequest> outsourcedItemUsages
     ) {
     }
 
@@ -328,7 +420,10 @@ public final class ProductionOrderRequests {
             @Schema(description = "Pliegos fijos de arranque. Si se omite, se usan los de la compañía (inicial 0). Se suman al porcentaje, no lo reemplazan.", example = "0.00")
             BigDecimal plannedMakereadyQuantity,
             @Schema(description = "Tercerización de impresión. null = no modifica.")
-            OutsourcedStageRequest outsourcedPricing
+            OutsourcedStageRequest outsourcedPricing,
+            @Schema(description = "Slots de tercerización por plancha (catalogItemId = __plate__). "
+                    + "null no modifica; [] limpia los de la fase. Varias planchas pueden compartir supplierId.")
+            List<OutsourcedItemUsageRequest> outsourcedItemUsages
     ) {
     }
 
@@ -361,11 +456,21 @@ public final class ProductionOrderRequests {
             @Schema(allowableValues = {"no-flip", "gripper-flip", "square-flip"})
             String basicFlipType,
             String basicThousandRateId,
+            BigDecimal basicRatePrice,
+            BigDecimal basicRateGripperFlipPrice,
+            BigDecimal basicRateSquareFlipPrice,
+            BigDecimal basicCalculatedThousands,
+            BigDecimal basicPrintingPrice,
             @Schema(allowableValues = {"no-flip", "gripper-flip", "square-flip"})
             String pantoneFlipType,
             Boolean clientSuppliesPantoneInk,
             BigDecimal pantoneInkChargePrice,
-            String pantoneThousandRateId
+            String pantoneThousandRateId,
+            BigDecimal pantoneRatePrice,
+            BigDecimal pantoneRateGripperFlipPrice,
+            BigDecimal pantoneRateSquareFlipPrice,
+            BigDecimal pantoneCalculatedThousands,
+            BigDecimal pantonePrintingPrice
     ) {
     }
 
@@ -385,7 +490,42 @@ public final class ProductionOrderRequests {
             @Schema(description = "Porcentaje de merma operativa sobre las piezas. Si se omite, se usa el default de la compañía (sugerencia inicial 3%).", example = "3.00")
             BigDecimal plannedWastePercentage,
             @Schema(description = "Tercerización de terminados/acabados. null = no modifica. Si stage se omite, se infiere del endpoint.")
-            OutsourcedStageRequest outsourcedPricing
+            OutsourcedStageRequest outsourcedPricing,
+            @Schema(description = "Slots de tercerización por plancha×ítem. null no modifica; [] limpia los de la fase. "
+                    + "Varios ítems pueden compartir supplierId.")
+            List<OutsourcedItemUsageRequest> outsourcedItemUsages
+    ) {
+    }
+
+    @Schema(
+            name = "ProductionOrderOutsourcedItemUsageRequest",
+            description = "Tercerización por plancha (catalogItemId=__plate__) o plancha × terminado/acabado. "
+                    + "Cobro del slot = sellPrice o vendorCost × (1 + markupPercent/100)."
+    )
+    public record OutsourcedItemUsageRequest(
+            @Schema(description = "Plancha / corteRowKey", example = "plate-of-order-001",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String plateId,
+            @Schema(
+                    description = "Id de catálogo del terminado/acabado, o __plate__ si el slot es solo por plancha "
+                            + "(preprensa/corte/impresión).",
+                    example = "__plate__",
+                    requiredMode = Schema.RequiredMode.REQUIRED
+            )
+            String catalogItemId,
+            @Schema(description = "Etiqueta UI del ítem (plancha · nombre)", example = "Frente · Barniz UV")
+            String catalogItemNameSnapshot,
+            @Schema(description = "Id del proveedor", example = "supplier-seed-001",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String supplierId,
+            @Schema(description = "Nombre del proveedor", example = "Acabados XYZ")
+            String supplierName,
+            @Schema(description = "Costo pactado con el proveedor para este ítem", example = "80000.00")
+            BigDecimal vendorCost,
+            @Schema(description = "Markup % sobre vendorCost", example = "50.00")
+            BigDecimal markupPercent,
+            @Schema(description = "Cobro al cliente del ítem (opcional; si se omite se calcula)", example = "120000.00")
+            BigDecimal sellPrice
     ) {
     }
 
@@ -406,8 +546,12 @@ public final class ProductionOrderRequests {
             String catalogItemId,
             @Schema(allowableValues = {"catalog", "quick-access"})
             String source,
+            BigDecimal valuePerCm2,
+            BigDecimal minCost,
             BigDecimal areaFactor,
             Integer goodSizes,
+            BigDecimal calculatedPrice,
+            BigDecimal chargedPrice,
             Boolean positive,
             Boolean cliche
     ) {

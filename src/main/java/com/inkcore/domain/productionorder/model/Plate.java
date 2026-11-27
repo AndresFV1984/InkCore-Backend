@@ -21,6 +21,10 @@ public final class Plate {
 
     private int quantity;
     private Integer cavities;
+    private BigDecimal sheetWidthCm;
+    private BigDecimal sheetHeightCm;
+    /** Máquina de impresión elegida (FK a machines). Nula solo en registros antiguos. */
+    private String printMachineId;
     private Integer goodSizes;
     private Integer surplus;
     private Integer platesCount;
@@ -116,6 +120,30 @@ public final class Plate {
 
     public void setCavities(Integer cavities) {
         this.cavities = cavities;
+    }
+
+    public BigDecimal getSheetWidthCm() {
+        return sheetWidthCm;
+    }
+
+    public void setSheetWidthCm(BigDecimal sheetWidthCm) {
+        this.sheetWidthCm = sheetWidthCm;
+    }
+
+    public BigDecimal getSheetHeightCm() {
+        return sheetHeightCm;
+    }
+
+    public void setSheetHeightCm(BigDecimal sheetHeightCm) {
+        this.sheetHeightCm = sheetHeightCm;
+    }
+
+    public String getPrintMachineId() {
+        return printMachineId;
+    }
+
+    public void setPrintMachineId(String printMachineId) {
+        this.printMachineId = printMachineId;
     }
 
     public Integer getGoodSizes() {

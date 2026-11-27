@@ -26,7 +26,8 @@ public record UpdateProductionOrderPrepressCommand(
         List<PlateInput> plates,
         List<MachineUsageInput> machineUsages,
         BigDecimal plannedWastePercentage,
-        OutsourcedStageCommand outsourcedPricing
+        OutsourcedStageCommand outsourcedPricing,
+        List<OutsourcedItemUsageInput> outsourcedItemUsages
 ) {
     public record PlateInput(
             String plateId,
@@ -34,6 +35,9 @@ public record UpdateProductionOrderPrepressCommand(
             String plateTypeId,
             Integer quantity,
             Integer cavities,
+            BigDecimal sheetWidthCm,
+            BigDecimal sheetHeightCm,
+            String printMachineId,
             Integer surplus,
             Integer platesCount,
             String detail,

@@ -1,5 +1,8 @@
 package com.inkcore.infrastructure.in.rest.errors;
 
+import com.inkcore.domain.accessdevice.exception.DeviceConnectionException;
+import com.inkcore.domain.accessdevice.exception.DeviceSerialAlreadyExistsException;
+import com.inkcore.domain.accessdevice.exception.InvalidWebhookTokenException;
 import com.inkcore.domain.bankaccount.exception.BankAccountAlreadyExistsException;
 import com.inkcore.domain.client.exception.ClientAlreadyExistsException;
 import com.inkcore.domain.cutlayout.exception.CutLayoutAlreadyExistsException;
@@ -183,6 +186,30 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 List.of(ex.getCode())
         );
+    }
+
+    @ExceptionHandler(DeviceSerialAlreadyExistsException.class)
+    public ResponseEntity<ApiErrorEnvelope> handleDeviceSerialExists(
+            DeviceSerialAlreadyExistsException ex,
+            HttpServletRequest request
+    ) {
+        return responseFactory.error(request, HttpStatus.CONFLICT, ex.getMessage(), List.of(ex.getCode()));
+    }
+
+    @ExceptionHandler(DeviceConnectionException.class)
+    public ResponseEntity<ApiErrorEnvelope> handleDeviceConnection(
+            DeviceConnectionException ex,
+            HttpServletRequest request
+    ) {
+        return responseFactory.error(request, HttpStatus.BAD_GATEWAY, ex.getMessage(), List.of(ex.getCode()));
+    }
+
+    @ExceptionHandler(InvalidWebhookTokenException.class)
+    public ResponseEntity<ApiErrorEnvelope> handleInvalidWebhook(
+            InvalidWebhookTokenException ex,
+            HttpServletRequest request
+    ) {
+        return responseFactory.error(request, HttpStatus.NOT_FOUND, ex.getMessage(), List.of(ex.getCode()));
     }
 
     @ExceptionHandler(FinishAlreadyExistsException.class)

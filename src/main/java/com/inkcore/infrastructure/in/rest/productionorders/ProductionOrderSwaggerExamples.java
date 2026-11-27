@@ -38,6 +38,7 @@ final class ProductionOrderSwaggerExamples {
                 "status": "PENDING",
                 "priorityRank": 1,
                 "state": true,
+                "estimatesFrozenAt": null,
                 "plates": [],
                 "paperRows": [],
                 "prints": [],
@@ -46,6 +47,7 @@ final class ProductionOrderSwaggerExamples {
                 "stageDiscounts": [],
                 "outsourcedStages": [],
                 "machineUsages": [],
+                "outsourcedItemUsages": [],
                 "plannedCutMakereadyQuantity": 0.00,
                 "plannedOperationalMakereadyQuantity": 0.00
               }
@@ -83,12 +85,15 @@ final class ProductionOrderSwaggerExamples {
                 "status": "IN_PROGRESS",
                 "priorityRank": 1,
                 "state": true,
+                "estimatesFrozenAt": "2026-08-15T17:05:00",
                 "plates": [
                   {
                     "productionOrderPlateId": "plate-srv-1",
                     "plateTypeId": "plate-type-seed-001",
                     "colors": "4 COLORES",
-                    "quantity": 1000
+                    "quantity": 1000,
+                    "sheetWidthCm": 33.3,
+                    "sheetHeightCm": 48.3
                   }
                 ],
                 "paperRows": [
@@ -193,6 +198,17 @@ final class ProductionOrderSwaggerExamples {
                     "status": "IN_PROGRESS",
                     "priorityRank": 1,
                     "state": true,
+                    "prepress": {
+                      "designName": "Diseño brochure 2026",
+                      "existingDesignOrderId": null
+                    },
+                    "operators": [
+                      {
+                        "stage": "PREPRESS",
+                        "userId": "operator-seed-001",
+                        "roleCode": "OPERADOR"
+                      }
+                    ],
                     "outsourcedStages": [
                       {
                         "stage": "FINISHED_PRODUCTS",
@@ -275,12 +291,26 @@ final class ProductionOrderSwaggerExamples {
               ],
               "plannedWastePercentage": 3.00,
               "outsourcedPricing": null,
+              "outsourcedItemUsages": [
+                {
+                  "plateId": "plate-of-order-001",
+                  "catalogItemId": "__plate__",
+                  "catalogItemNameSnapshot": "Plancha cara",
+                  "supplierId": "supplier-seed-001",
+                  "supplierName": "Preprensa Ext.",
+                  "vendorCost": 50000.00,
+                  "markupPercent": 40.00,
+                  "sellPrice": 70000.00
+                }
+              ],
               "plates": [
                 {
                   "colors": "4 COLORES",
                   "plateTypeId": "plate-type-seed-001",
                   "quantity": 1000,
                   "cavities": 4,
+                  "sheetWidthCm": 33.3,
+                  "sheetHeightCm": 48.3,
                   "platesCount": 4,
                   "plateReplacement": false
                 }
@@ -306,6 +336,18 @@ final class ProductionOrderSwaggerExamples {
                 }
               ],
               "outsourcedPricing": null,
+              "outsourcedItemUsages": [
+                {
+                  "plateId": "plate-of-order-001",
+                  "catalogItemId": "__plate__",
+                  "catalogItemNameSnapshot": "Corte plancha cara",
+                  "supplierId": "supplier-seed-001",
+                  "supplierName": "Cortes Ext.",
+                  "vendorCost": 30000.00,
+                  "markupPercent": 50.00,
+                  "sellPrice": 45000.00
+                }
+              ],
               "paperRows": [
                 {
                   "plateId": "plate-of-order-001",
@@ -339,6 +381,18 @@ final class ProductionOrderSwaggerExamples {
                 }
               ],
               "outsourcedPricing": null,
+              "outsourcedItemUsages": [
+                {
+                  "plateId": "plate-of-order-001",
+                  "catalogItemId": "__plate__",
+                  "catalogItemNameSnapshot": "Impresión plancha cara",
+                  "supplierId": "supplier-seed-001",
+                  "supplierName": "Impresión Ext.",
+                  "vendorCost": 120000.00,
+                  "markupPercent": 25.00,
+                  "sellPrice": 150000.00
+                }
+              ],
               "prints": [
                 {
                   "plateId": "plate-of-order-001",
@@ -384,7 +438,11 @@ final class ProductionOrderSwaggerExamples {
                 {
                   "machineId": "machine-seed-terminados-001",
                   "estimatedSetupMinutes": 5,
-                  "estimatedRunMinutes": 25
+                  "estimatedRunMinutes": 25,
+                  "plateId": "plate-of-order-001",
+                  "catalogItemId": "finish-seed-001",
+                  "catalogItemNameSnapshot": "Barniz UV",
+                  "plannedWastePercentage": 3.00
                 }
               ],
               "plannedWastePercentage": 3.00,
@@ -408,6 +466,18 @@ final class ProductionOrderSwaggerExamples {
                 "receivedByUserId": null,
                 "fulfillmentStatus": "PENDING"
               },
+              "outsourcedItemUsages": [
+                {
+                  "plateId": "plate-of-order-001",
+                  "catalogItemId": "finish-seed-001",
+                  "catalogItemNameSnapshot": "Frente · Barniz UV",
+                  "supplierId": "supplier-seed-001",
+                  "supplierName": "Acabados XYZ",
+                  "vendorCost": 80000.00,
+                  "markupPercent": 50.00,
+                  "sellPrice": 120000.00
+                }
+              ],
               "records": [
                 {
                   "plateId": "plate-of-order-001",
@@ -454,6 +524,20 @@ final class ProductionOrderSwaggerExamples {
                     "actualSetupMinutes": null,
                     "actualRunMinutes": null,
                     "actualMachineCost": null
+                  }
+                ],
+                "outsourcedItemUsages": [
+                  {
+                    "productionOrderOutsourcedItemUsageId": "outsourced-item-prepress-001",
+                    "phase": "preprensa",
+                    "plateId": "plate-of-order-001",
+                    "catalogItemId": "__plate__",
+                    "catalogItemNameSnapshot": "Plancha cara",
+                    "supplierId": "supplier-seed-001",
+                    "supplierName": "Preprensa Ext.",
+                    "vendorCost": 50000.00,
+                    "markupPercent": 40.00,
+                    "sellPrice": 70000.00
                   }
                 ],
                 "outsourcedStages": [],
@@ -505,7 +589,25 @@ final class ProductionOrderSwaggerExamples {
                     "estimatedMachineCost": 11062.50,
                     "actualSetupMinutes": null,
                     "actualRunMinutes": null,
-                    "actualMachineCost": null
+                    "actualMachineCost": null,
+                    "plateId": "plate-of-order-001",
+                    "catalogItemId": "finish-seed-001",
+                    "catalogItemNameSnapshot": "Barniz UV",
+                    "plannedWastePercentage": 3.00
+                  }
+                ],
+                "outsourcedItemUsages": [
+                  {
+                    "productionOrderOutsourcedItemUsageId": "outsourced-item-001",
+                    "phase": "terminados",
+                    "plateId": "plate-of-order-001",
+                    "catalogItemId": "finish-seed-001",
+                    "catalogItemNameSnapshot": "Frente · Barniz UV",
+                    "supplierId": "supplier-seed-001",
+                    "supplierName": "Acabados XYZ",
+                    "vendorCost": 80000.00,
+                    "markupPercent": 50.00,
+                    "sellPrice": 120000.00
                   }
                 ],
                 "outsourcedStages": [
@@ -578,9 +680,14 @@ final class ProductionOrderSwaggerExamples {
                     "estimatedMachineCost": 10375.00,
                     "actualSetupMinutes": null,
                     "actualRunMinutes": null,
-                    "actualMachineCost": null
+                    "actualMachineCost": null,
+                    "plateId": "plate-of-order-001",
+                    "catalogItemId": "finishing-seed-001",
+                    "catalogItemNameSnapshot": "Plastificado mate",
+                    "plannedWastePercentage": 2.50
                   }
                 ],
+                "outsourcedItemUsages": [],
                 "outsourcedStages": [],
                 "wasteRecords": [
                   {
@@ -661,16 +768,18 @@ final class ProductionOrderSwaggerExamples {
                 "estimatedWasteCost": 48000.00,
                 "estimatedMermaCost": 48000.00,
                 "estimatedTotalCost": 1598000.00,
-                "actualMaterialCost": 1200000.00,
+                "actualMaterialCost": 1285000.00,
                 "actualMachineCost": 410000.00,
                 "actualWasteCost": 96000.00,
                 "actualMermaCost": 52000.00,
                 "actualDesperdicioCost": 44000.00,
-                "actualTotalCost": 1706000.00,
+                "actualTotalCost": 1791000.00,
                 "quotedPrice": 1650000.00,
                 "estimatedMargin": 52000.00,
-                "actualMargin": -56000.00,
-                "actualMarginPct": -3.39,
+                "actualMargin": -141000.00,
+                "actualMarginPct": -8.55,
+                "estimatesFrozen": true,
+                "estimatesFrozenAt": "2026-09-20T09:15:00",
                 "updatedAt": "2026-09-24T12:00:00",
                 "desperdicios": [
                   {
@@ -680,7 +789,193 @@ final class ProductionOrderSwaggerExamples {
                     "actualCost": 44000.00,
                     "note": "Defecto de impresión"
                   }
-                ]
+                ],
+                "baselineLines": [
+                  {
+                    "baselineLineId": "baseline-line-001",
+                    "phase": "corte-papel",
+                    "lineKind": "PAPER",
+                    "sourceRefId": "paper-row-001",
+                    "supplyName": "Bond 70x100 75g",
+                    "quantity": 500.0000,
+                    "unitCost": 1800.0000,
+                    "totalCost": 900000.00
+                  },
+                  {
+                    "baselineLineId": "baseline-line-002",
+                    "phase": "preprensa",
+                    "lineKind": "ASSEMBLY",
+                    "sourceRefId": "assembly-price-seed-001",
+                    "supplyName": "Montaje brochure",
+                    "quantity": 1.0000,
+                    "unitCost": 80000.0000,
+                    "totalCost": 80000.00
+                  },
+                  {
+                    "baselineLineId": "baseline-line-003",
+                    "phase": "impresion",
+                    "lineKind": "INK",
+                    "sourceRefId": "plate-001",
+                    "supplyName": "Tintas plancha cara",
+                    "quantity": 1.0000,
+                    "unitCost": 45000.0000,
+                    "totalCost": 45000.00
+                  }
+                ],
+                "actualCostLines": [
+                  {
+                    "actualCostLineId": "actual-cost-line-001",
+                    "phase": "corte-papel",
+                    "baselineLineId": "baseline-line-001",
+                    "supplyName": "Bond 70x100 75g",
+                    "quantity": 520.0000,
+                    "unitCost": 1900.0000,
+                    "totalCost": 988000.00,
+                    "supplierId": "supplier-seed-001",
+                    "supplierName": "Papeles del Norte",
+                    "costDate": "2026-09-22",
+                    "notes": "Compra urgente + merma de proveedor"
+                  }
+                ],
+                "stageVariances": [
+                  {
+                    "phase": "corte-papel",
+                    "estimatedTotal": 900000.00,
+                    "actualTotal": 988000.00,
+                    "priceVariance": 52000.00,
+                    "quantityVariance": 36000.00,
+                    "totalVariance": 88000.00,
+                    "stageGain": -88000.00
+                  }
+                ],
+                "varianceTotals": {
+                  "estimatedTotal": 900000.00,
+                  "actualTotal": 988000.00,
+                  "priceVariance": 52000.00,
+                  "quantityVariance": 36000.00,
+                  "totalVariance": 88000.00,
+                  "stageGain": -88000.00
+                }
+              }
+            }
+            """;
+
+    static final String COST_BASELINE_LINES = """
+            {
+              "headers": {
+                "correlationId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                "statusCode": 200,
+                "code": "OK",
+                "description": "OK"
+              },
+              "timestamp": "2026-09-24T12:00:00Z",
+              "data": [
+                {
+                  "baselineLineId": "baseline-line-001",
+                  "phase": "corte-papel",
+                  "lineKind": "PAPER",
+                  "sourceRefId": "paper-row-001",
+                  "supplyName": "Bond 70x100 75g",
+                  "quantity": 500.0000,
+                  "unitCost": 1800.0000,
+                  "totalCost": 900000.00
+                },
+                {
+                  "baselineLineId": "baseline-line-002",
+                  "phase": "preprensa",
+                  "lineKind": "ASSEMBLY",
+                  "sourceRefId": "assembly-price-seed-001",
+                  "supplyName": "Montaje brochure",
+                  "quantity": 1.0000,
+                  "unitCost": 80000.0000,
+                  "totalCost": 80000.00
+                },
+                {
+                  "baselineLineId": "baseline-line-003",
+                  "phase": "impresion",
+                  "lineKind": "INK",
+                  "sourceRefId": "plate-001",
+                  "supplyName": "Tintas plancha cara",
+                  "quantity": 1.0000,
+                  "unitCost": 45000.0000,
+                  "totalCost": 45000.00
+                },
+                {
+                  "baselineLineId": "baseline-line-004",
+                  "phase": "preprensa",
+                  "lineKind": "DESIGN",
+                  "sourceRefId": null,
+                  "supplyName": "Diseño brochure",
+                  "quantity": 1.0000,
+                  "unitCost": 150000.0000,
+                  "totalCost": 150000.00
+                }
+              ]
+            }
+            """;
+
+    static final String ACTUAL_COST_LINES = """
+            {
+              "headers": {
+                "correlationId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                "statusCode": 200,
+                "code": "OK",
+                "description": "OK"
+              },
+              "timestamp": "2026-09-24T12:00:00Z",
+              "data": [
+                {
+                  "actualCostLineId": "actual-cost-line-001",
+                  "phase": "corte-papel",
+                  "baselineLineId": "baseline-line-001",
+                  "supplyName": "Bond 70x100 75g",
+                  "quantity": 520.0000,
+                  "unitCost": 1900.0000,
+                  "totalCost": 988000.00,
+                  "supplierId": "supplier-seed-001",
+                  "supplierName": "Papeles del Norte",
+                  "costDate": "2026-09-22",
+                  "notes": "Compra urgente + merma de proveedor"
+                }
+              ]
+            }
+            """;
+
+    static final String ACTUAL_COST_LINE_BODY = """
+            {
+              "phase": "corte-papel",
+              "baselineLineId": "baseline-line-001",
+              "supplyName": "Bond 70x100 75g",
+              "quantity": 520.00,
+              "unitCost": 1900.00,
+              "supplierId": "supplier-seed-001",
+              "supplierName": "Papeles del Norte",
+              "costDate": "2026-09-22",
+              "notes": "Compra urgente + merma de proveedor"
+            }
+            """;
+
+    static final String ACTUAL_COST_LINE_CREATED = """
+            {
+              "headers": {
+                "correlationId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                "statusCode": 201,
+                "code": "CREATED",
+                "description": "Costo real registrado"
+              },
+              "timestamp": "2026-09-24T12:05:00Z",
+              "data": {
+                "actualCostLineId": "actual-cost-line-001",
+                "phase": "corte-papel",
+                "baselineLineId": "baseline-line-001",
+                "supplyName": "Bond 70x100 75g",
+                "quantity": 520.0000,
+                "unitCost": 1900.0000,
+                "totalCost": 988000.00,
+                "supplierId": "supplier-seed-001",
+                "supplierName": "Papeles del Norte",
+                "costDate": "2026-09-22",
+                "notes": "Compra urgente + merma de proveedor"
               }
             }
             """;
@@ -738,6 +1033,7 @@ final class ProductionOrderSwaggerExamples {
                 "status": "IN_PROGRESS",
                 "priorityRank": 1,
                 "state": true,
+                "estimatesFrozenAt": "2026-09-09T22:00:00",
                 "plates": [],
                 "paperRows": [],
                 "prints": [],
@@ -775,6 +1071,7 @@ final class ProductionOrderSwaggerExamples {
                 "status": "ANULADA",
                 "priorityRank": 1,
                 "state": true,
+                "estimatesFrozenAt": "2026-09-09T21:00:00",
                 "plates": [],
                 "paperRows": [],
                 "prints": [],
