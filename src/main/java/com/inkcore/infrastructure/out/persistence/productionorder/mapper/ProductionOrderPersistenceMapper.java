@@ -10,6 +10,7 @@ import com.inkcore.domain.productionorder.model.OutsourcedFulfillmentStatus;
 import com.inkcore.domain.productionorder.model.OutsourcedStage;
 import com.inkcore.domain.productionorder.model.PaperRow;
 import com.inkcore.domain.productionorder.model.Plate;
+import com.inkcore.domain.productionorder.model.PlateMounting;
 import com.inkcore.domain.productionorder.model.PostpressLine;
 import com.inkcore.domain.productionorder.model.PostpressRecord;
 import com.inkcore.domain.productionorder.model.PostpressType;
@@ -57,6 +58,8 @@ public class ProductionOrderPersistenceMapper {
         order.setSellerId(entity.getSellerId());
         order.setOrderDate(entity.getOrderDate());
         order.setRequestedQuantity(entity.getRequestedQuantity());
+        order.setFinalWidthMm(entity.getFinalWidthMm());
+        order.setFinalHeightMm(entity.getFinalHeightMm());
         order.setProposalQuantity1(entity.getProposalQuantity1());
         order.setProposalQuantity2(entity.getProposalQuantity2());
         order.setSpecificationsCompletedAt(entity.getSpecificationsCompletedAt());
@@ -97,6 +100,8 @@ public class ProductionOrderPersistenceMapper {
         entity.setSellerId(order.getSellerId());
         entity.setOrderDate(order.getOrderDate());
         entity.setRequestedQuantity(order.getRequestedQuantity());
+        entity.setFinalWidthMm(order.getFinalWidthMm());
+        entity.setFinalHeightMm(order.getFinalHeightMm());
         entity.setProposalQuantity1(order.getProposalQuantity1());
         entity.setProposalQuantity2(order.getProposalQuantity2());
         entity.setSpecificationsCompletedAt(order.getSpecificationsCompletedAt());
@@ -355,7 +360,34 @@ public class ProductionOrderPersistenceMapper {
         plate.setPlateSupply(entity.getPlateSupply());
         plate.setPlateReplacement(entity.isPlateReplacement());
         plate.setReplacementQuantity(entity.getReplacementQuantity());
+        plate.setMounting(toPlateMounting(entity));
         return plate;
+    }
+
+    private static PlateMounting toPlateMounting(ProductionOrderPlateEntity entity) {
+        PlateMounting mounting = new PlateMounting(
+                entity.getMountWidthMm(),
+                entity.getMountHeightMm(),
+                entity.getBleedMm(),
+                entity.getPieceGapMm(),
+                entity.getMountPaperTypeId(),
+                entity.getMountPaperGrammage(),
+                PlateMounting.CoatedFilter.parse(entity.getMountCoatedFilter()),
+                entity.getSuggestedPaperId()
+        );
+        return mounting.isEmpty() ? null : mounting;
+    }
+
+    private static void applyPlateMounting(ProductionOrderPlateEntity entity, PlateMounting mounting) {
+        entity.setMountWidthMm(mounting == null ? null : mounting.mountWidthMm());
+        entity.setMountHeightMm(mounting == null ? null : mounting.mountHeightMm());
+        entity.setBleedMm(mounting == null ? null : mounting.bleedMm());
+        entity.setPieceGapMm(mounting == null ? null : mounting.pieceGapMm());
+        entity.setMountPaperTypeId(mounting == null ? null : mounting.paperTypeId());
+        entity.setMountPaperGrammage(mounting == null ? null : mounting.paperGrammage());
+        entity.setMountCoatedFilter(mounting == null || mounting.coatedFilter() == null
+                ? null : mounting.coatedFilter().name());
+        entity.setSuggestedPaperId(mounting == null ? null : mounting.suggestedPaperId());
     }
 
     public ProductionOrderPlateEntity toEntity(Plate plate, LocalDateTime now) {
@@ -373,6 +405,7 @@ public class ProductionOrderPersistenceMapper {
         entity.setSheetWidthCm(plate.getSheetWidthCm());
         entity.setSheetHeightCm(plate.getSheetHeightCm());
         entity.setPrintMachineId(plate.getPrintMachineId());
+        applyPlateMounting(entity, plate.getMounting());
         entity.setGoodSizes(plate.getGoodSizes());
         entity.setSurplus(plate.getSurplus());
         entity.setPlatesCount(plate.getPlatesCount());
@@ -434,6 +467,9 @@ public class ProductionOrderPersistenceMapper {
         row.setRemnantQuantityUsed(entity.getRemnantQuantityUsed());
         row.setPlantSheetCost(entity.getPlantSheetCost());
         row.setTotalPlantPaperValue(entity.getTotalPlantPaperValue());
+        row.setLayoutMode(com.inkcore.domain.productionorder.model.PaperRowLayoutMode.fromApiValue(entity.getLayoutMode()));
+        row.setCutRateId(entity.getCutRateId());
+        row.setTrimMmSnapshot(entity.getTrimMmSnapshot());
         return row;
     }
 
@@ -483,6 +519,9 @@ public class ProductionOrderPersistenceMapper {
         entity.setRemnantQuantityUsed(row.getRemnantQuantityUsed());
         entity.setPlantSheetCost(row.getPlantSheetCost());
         entity.setTotalPlantPaperValue(row.getTotalPlantPaperValue());
+        entity.setLayoutMode(row.getLayoutMode() == null ? "MANUAL" : row.getLayoutMode().name());
+        entity.setCutRateId(row.getCutRateId());
+        entity.setTrimMmSnapshot(row.getTrimMmSnapshot());
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         return entity;

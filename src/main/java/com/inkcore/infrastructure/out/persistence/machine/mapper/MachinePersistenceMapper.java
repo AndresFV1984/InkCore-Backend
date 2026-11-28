@@ -36,6 +36,9 @@ public class MachinePersistenceMapper {
         entity.setMaxSheetHeightMm(limits.maxHeightMm());
         entity.setMinSheetWidthMm(limits.minWidthMm());
         entity.setMinSheetHeightMm(limits.minHeightMm());
+        entity.setGripperMarginMm(limits.gripperMarginMm());
+        entity.setSideMarginMm(limits.sideMarginMm());
+        entity.setTailMarginMm(limits.tailMarginMm());
         entity.setPreferred(machine.isPreferred());
         entity.setState(machine.isState());
         entity.setCreationDate(machine.getCreationDate());
@@ -62,7 +65,8 @@ public class MachinePersistenceMapper {
                 entity.getUsableWidthMm(),
                 new PrintSheetLimits(
                         entity.getMaxSheetWidthMm(), entity.getMaxSheetHeightMm(),
-                        entity.getMinSheetWidthMm(), entity.getMinSheetHeightMm()),
+                        entity.getMinSheetWidthMm(), entity.getMinSheetHeightMm(),
+                        entity.getGripperMarginMm(), entity.getSideMarginMm(), entity.getTailMarginMm()),
                 entity.isPreferred(),
                 entity.isState(),
                 entity.getCreationDate(),

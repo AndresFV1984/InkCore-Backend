@@ -69,7 +69,8 @@ public class UpdateMachineUseCase {
                 // Reemplazo completo: omitir un límite lo borra (la hoja mínima es opcional).
                 new PrintSheetLimits(
                         command.maxSheetWidthMm(), command.maxSheetHeightMm(),
-                        command.minSheetWidthMm(), command.minSheetHeightMm()),
+                        command.minSheetWidthMm(), command.minSheetHeightMm(),
+                        command.gripperMarginMm(), command.sideMarginMm(), command.tailMarginMm()),
                 preferred,
                 command.state(),
                 LocalDateTime.now(clock)

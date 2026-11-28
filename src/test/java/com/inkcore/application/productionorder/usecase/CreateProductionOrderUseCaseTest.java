@@ -83,13 +83,16 @@ class CreateProductionOrderUseCaseTest {
 
         ProductionOrder created = useCase.execute(
                 new CreateProductionOrderCommand(
-                        "client-1", "Brochure", null, null, 1000, null, null, null
+                        "client-1", "Brochure", null, null, 1000, null, null, null,
+                        new java.math.BigDecimal("215.5"), new java.math.BigDecimal("280")
                 ),
                 auth
         );
 
         assertEquals("company-seed-001", created.getCompanyId());
         assertEquals("Brochure", created.getWorkName());
+        assertEquals(new java.math.BigDecimal("215.50"), created.getFinalWidthMm());
+        assertEquals(new java.math.BigDecimal("280.00"), created.getFinalHeightMm());
         assertEquals(1000, created.getRequestedQuantity());
         assertEquals("OP-42", created.getOrderNumber());
         assertEquals(3, created.getPriorityRank());
@@ -156,7 +159,8 @@ class CreateProductionOrderUseCaseTest {
 
         useCase.execute(
                 new CreateProductionOrderCommand(
-                        "client-1", "Flyer", null, null, 500, null, null, null
+                        "client-1", "Flyer", null, null, 500, null, null, null,
+                        new java.math.BigDecimal("215.5"), new java.math.BigDecimal("280")
                 ),
                 auth
         );

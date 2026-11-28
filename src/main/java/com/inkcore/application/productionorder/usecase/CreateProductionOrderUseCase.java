@@ -62,6 +62,7 @@ public class CreateProductionOrderUseCase {
                 userId,
                 support.now()
         );
+        order.applyFinalPieceSize(command.finalWidthMm(), command.finalHeightMm(), true);
         order.assignPriorityRank(support.repository().allocateNextPriorityRank(companyId));
         // Cobro queda fijo en quien crea la OP (administrador del JWT).
         order.upsertOperator(ProductionOrderStage.BILLING, userId);

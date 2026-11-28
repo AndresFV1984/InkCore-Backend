@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.inkcore.application.papertype.usecase.PaperTypeUseCases;
 
 @RestController
 @RequestMapping("/api/v1/papers")
@@ -48,6 +49,7 @@ public class PaperController {
     private final UpdatePaperUseCase updatePaperUseCase;
     private final GetPaperByIdUseCase getPaperByIdUseCase;
     private final ListPapersUseCase listPapersUseCase;
+    private final PaperTypeUseCases paperTypeUseCases;
     private final ApiResponseFactory responseFactory;
 
     public PaperController(
@@ -55,12 +57,14 @@ public class PaperController {
             UpdatePaperUseCase updatePaperUseCase,
             GetPaperByIdUseCase getPaperByIdUseCase,
             ListPapersUseCase listPapersUseCase,
+            PaperTypeUseCases paperTypeUseCases,
             ApiResponseFactory responseFactory
     ) {
         this.createPaperUseCase = createPaperUseCase;
         this.updatePaperUseCase = updatePaperUseCase;
         this.getPaperByIdUseCase = getPaperByIdUseCase;
         this.listPapersUseCase = listPapersUseCase;
+        this.paperTypeUseCases = paperTypeUseCases;
         this.responseFactory = responseFactory;
     }
 
@@ -152,10 +156,11 @@ public class PaperController {
                         request.name(), request.grammage(), request.width(), request.height(),
                         request.unit(), request.coated(),
                         request.acceptsRemnants(), request.minRemnantWidth(), request.minRemnantHeight(),
-                        request.minRemnantUnit(), request.state()),
+                        request.minRemnantUnit(), request.state(), request.paperTypeId()),
                 authentication
         );
-        return responseFactory.created(httpRequest, "CREATED", "Paper created", PaperResponse.from(created));
+        return responseFactory.created(httpRequest, "CREATED", "Paper created",
+                PaperResponse.from(created, paperTypeUseCases.namesById(authentication)));
     }
 
     @PutMapping("/update/{paperId}")
@@ -247,10 +252,11 @@ public class PaperController {
                         request.name(), request.grammage(), request.width(), request.height(),
                         request.unit(), request.coated(),
                         request.acceptsRemnants(), request.minRemnantWidth(), request.minRemnantHeight(),
-                        request.minRemnantUnit(), request.state()),
+                        request.minRemnantUnit(), request.state(), request.paperTypeId()),
                 authentication
         );
-        return responseFactory.success(httpRequest, HttpStatus.OK, PaperResponse.from(updated));
+        return responseFactory.success(httpRequest, HttpStatus.OK,
+                PaperResponse.from(updated, paperTypeUseCases.namesById(authentication)));
     }
 
     @GetMapping("/{paperId}")
@@ -309,7 +315,9 @@ public class PaperController {
     ) {
         return responseFactory.okStandard(
                 httpRequest,
-                PaperResponse.from(getPaperByIdUseCase.execute(paperId, authentication))
+                PaperResponse.from(
+                        getPaperByIdUseCase.execute(paperId, authentication),
+                        paperTypeUseCases.namesById(authentication))
         );
     }
 
@@ -387,9 +395,10 @@ public class PaperController {
     ) {
         var result = listPapersUseCase.execute(
                 state, coated, acceptsRemnants, PageQuery.of(page, size), authentication);
+        var typeNames = paperTypeUseCases.namesById(authentication);
         return responseFactory.okStandard(
                 httpRequest,
-                PageResponse.from(result, PaperResponse::from)
+                PageResponse.from(result, paper -> PaperResponse.from(paper, typeNames))
         );
     }
 }

@@ -40,6 +40,7 @@ public class UpdateProductionOrderPrepressUseCase {
     private final ProductionOrderCostingCoordinator costing;
     private final CostBaselineLineRepositoryPort baselineLineRepository;
     private final SyncFrozenPlateBaselines syncFrozenPlateBaselines;
+    private final PlateMountingValidator plateMountingValidator;
 
     public UpdateProductionOrderPrepressUseCase(
             ProductionOrderSupport support,
@@ -51,7 +52,8 @@ public class UpdateProductionOrderPrepressUseCase {
             AssemblyPriceRepositoryPort assemblyPriceRepository,
             ProductionOrderCostingCoordinator costing,
             CostBaselineLineRepositoryPort baselineLineRepository,
-            SyncFrozenPlateBaselines syncFrozenPlateBaselines
+            SyncFrozenPlateBaselines syncFrozenPlateBaselines,
+            PlateMountingValidator plateMountingValidator
     ) {
         this.support = support;
         this.operatorsApplier = operatorsApplier;
@@ -63,6 +65,7 @@ public class UpdateProductionOrderPrepressUseCase {
         this.costing = costing;
         this.baselineLineRepository = baselineLineRepository;
         this.syncFrozenPlateBaselines = syncFrozenPlateBaselines;
+        this.plateMountingValidator = plateMountingValidator;
     }
 
     @Transactional
@@ -217,6 +220,7 @@ public class UpdateProductionOrderPrepressUseCase {
                 }
             }
             validatePrintMachines(command.plates(), companyId, order, errors);
+            plateMountingValidator.validate(command.plates(), companyId, persistedPlatesById(order), errors);
         }
         if (!errors.isEmpty()) {
             throw new ProductionOrderBusinessRuleException("Regla de negocio incumplida", errors);
@@ -229,6 +233,16 @@ public class UpdateProductionOrderPrepressUseCase {
      * impresión de la compañía y el tamaño hoja debe respetar los límites configurados en ella.
      * Una máquina inactiva solo se acepta si es la que el registro ya tenía guardada.
      */
+    private static Map<String, Plate> persistedPlatesById(ProductionOrder order) {
+        Map<String, Plate> byId = new HashMap<>();
+        if (order != null && order.getPlates() != null) {
+            for (Plate persisted : order.getPlates()) {
+                byId.put(persisted.getPlateId(), persisted);
+            }
+        }
+        return byId;
+    }
+
     private void validatePrintMachines(
             List<UpdateProductionOrderPrepressCommand.PlateInput> plates,
             String companyId,
@@ -307,6 +321,7 @@ public class UpdateProductionOrderPrepressUseCase {
             plate.setPlateSupply(trimToNull(input.plateSupply()));
             plate.setPlateReplacement(Boolean.TRUE.equals(input.plateReplacement()));
             plate.setReplacementQuantity(plate.isPlateReplacement() ? input.replacementQuantity() : null);
+            plate.setMounting(PlateMountingValidator.toMounting(input.mounting()));
 
             if (input.plateTypeId() != null && !input.plateTypeId().isBlank()) {
                 PlateType type = plateTypeRepository.findById(input.plateTypeId())

@@ -150,6 +150,15 @@ public class ProductionOrderPaperRowEntity implements Persistable<String> {
     @Column(name = "total_plant_paper_value", precision = 12, scale = 2)
     private BigDecimal totalPlantPaperValue;
 
+    @Column(name = "layout_mode", nullable = false, length = 10)
+    private String layoutMode = "MANUAL";
+
+    @Column(name = "cut_rate_id", length = 64)
+    private String cutRateId;
+
+    @Column(name = "trim_mm_snapshot", precision = 6, scale = 2)
+    private BigDecimal trimMmSnapshot;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -509,6 +518,30 @@ public class ProductionOrderPaperRowEntity implements Persistable<String> {
 
     public void setTotalPlantPaperValue(BigDecimal totalPlantPaperValue) {
         this.totalPlantPaperValue = totalPlantPaperValue;
+    }
+
+    public String getLayoutMode() {
+        return layoutMode;
+    }
+
+    public void setLayoutMode(String layoutMode) {
+        this.layoutMode = layoutMode;
+    }
+
+    public String getCutRateId() {
+        return cutRateId;
+    }
+
+    public void setCutRateId(String cutRateId) {
+        this.cutRateId = cutRateId;
+    }
+
+    public BigDecimal getTrimMmSnapshot() {
+        return trimMmSnapshot;
+    }
+
+    public void setTrimMmSnapshot(BigDecimal trimMmSnapshot) {
+        this.trimMmSnapshot = trimMmSnapshot;
     }
 
     public LocalDateTime getCreatedAt() {

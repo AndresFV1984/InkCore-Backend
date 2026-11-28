@@ -2,7 +2,8 @@ CREATE TABLE indicolors.papers (
     paper_id             CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
     company_id           CHARACTER VARYING(64)  NOT NULL,
     name                 CHARACTER VARYING(150) NOT NULL,
-    grammage             NUMERIC(6,2),
+    paper_type_id        CHARACTER VARYING(64),
+    grammage            NUMERIC(6,2),
     width                NUMERIC(10,2)          NOT NULL,
     height               NUMERIC(10,2)          NOT NULL,
     unit                 CHARACTER VARYING(10)  NOT NULL DEFAULT 'cm',
@@ -47,11 +48,13 @@ CREATE INDEX idx_papers_state ON indicolors.papers (state);
 CREATE INDEX idx_papers_company_state ON indicolors.papers (company_id, state);
 CREATE INDEX idx_papers_is_coated ON indicolors.papers (is_coated);
 CREATE INDEX idx_papers_company_accepts_remnants ON indicolors.papers (company_id, accepts_remnants);
+CREATE INDEX idx_papers_paper_type_id ON indicolors.papers (paper_type_id);
 
 COMMENT ON TABLE indicolors.papers IS 'Catalogo de papeles por compania: tipo, gramaje, formato (width x height x unit), esmaltado, politica de remanentes y estado';
 COMMENT ON COLUMN indicolors.papers.paper_id IS 'Identificador unico del papel';
 COMMENT ON COLUMN indicolors.papers.company_id IS 'Identificador de la empresa duena del papel';
 COMMENT ON COLUMN indicolors.papers.name IS 'Tipo o nombre comercial del papel (ej. Bond, Couche)';
+COMMENT ON COLUMN indicolors.papers.paper_type_id IS 'Tipo de papel (FK paper_types, se agrega en la migración de paper_types). NULL en papeles sin tipo asignado';
 COMMENT ON COLUMN indicolors.papers.grammage IS 'Gramaje en g por m2; NULL si aun no se conoce';
 COMMENT ON COLUMN indicolors.papers.width IS 'Ancho del formato o pliego de compra';
 COMMENT ON COLUMN indicolors.papers.height IS 'Alto del formato o pliego de compra';

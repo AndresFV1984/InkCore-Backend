@@ -38,6 +38,9 @@ public final class Plate {
     private boolean plateReplacement;
     private Integer replacementQuantity;
 
+    /** Asistente de montaje aplicado; {@code null} si no se usó (registros manuales y antiguos). */
+    private PlateMounting mounting;
+
     public Plate() {
         this.plateId = UUID.randomUUID().toString();
     }
@@ -224,6 +227,14 @@ public final class Plate {
 
     public void setReplacementQuantity(Integer replacementQuantity) {
         this.replacementQuantity = replacementQuantity;
+    }
+
+    public PlateMounting getMounting() {
+        return mounting;
+    }
+
+    public void setMounting(PlateMounting mounting) {
+        this.mounting = mounting;
     }
 
     @Override

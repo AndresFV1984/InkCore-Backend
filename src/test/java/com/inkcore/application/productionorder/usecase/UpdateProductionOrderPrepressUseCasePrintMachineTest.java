@@ -78,7 +78,8 @@ class UpdateProductionOrderPrepressUseCasePrintMachineTest {
                 assemblyPriceRepository,
                 costing,
                 baselineLineRepository,
-                mock(SyncFrozenPlateBaselines.class)
+                mock(SyncFrozenPlateBaselines.class),
+                new PlateMountingValidator(mock(com.inkcore.domain.papertype.ports.out.PaperTypeRepositoryPort.class), mock(com.inkcore.domain.paper.ports.out.PaperRepositoryPort.class))
         );
         auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
         when(companyResolver.resolveCompanyId(auth)).thenReturn(COMPANY);

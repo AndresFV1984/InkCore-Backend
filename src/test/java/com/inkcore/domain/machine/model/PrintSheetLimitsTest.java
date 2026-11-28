@@ -118,4 +118,74 @@ class PrintSheetLimitsTest {
         // 36.01 cm = 360.1 mm > 360
         assertEquals(1, limits.violations(bd("36.01"), bd("50")).size());
     }
+
+    private static PrintSheetLimits withMargins(String gripper, String side, String tail) {
+        return PrintSheetLimits.of(bd("520"), bd("360"), null, null,
+                gripper == null ? null : bd(gripper),
+                side == null ? null : bd(side),
+                tail == null ? null : bd(tail));
+    }
+
+    @Test
+    void marginsAreOptionalAndNullIsDifferentFromZero() {
+        PrintSheetLimits empty = withMargins(null, null, null);
+        assertEquals(null, empty.gripperMarginMm());
+        assertEquals(null, empty.sideMarginMm());
+        assertEquals(null, empty.tailMarginMm());
+
+        PrintSheetLimits zeros = withMargins("0", "0", "0");
+        assertEquals(bd("0.00"), zeros.gripperMarginMm());
+        assertEquals(bd("0.00"), zeros.sideMarginMm());
+        assertEquals(bd("0.00"), zeros.tailMarginMm());
+    }
+
+    @Test
+    void marginsAcceptDecimalsAndAreNormalized() {
+        PrintSheetLimits limits = withMargins("10.5", "4.25", "5");
+        assertEquals(bd("10.50"), limits.gripperMarginMm());
+        assertEquals(bd("4.25"), limits.sideMarginMm());
+        assertEquals(bd("5.00"), limits.tailMarginMm());
+    }
+
+    @Test
+    void rejectsNegativeMargins() {
+        assertThrows(IllegalArgumentException.class, () -> withMargins("-1", null, null));
+        assertThrows(IllegalArgumentException.class, () -> withMargins(null, "-0.5", null));
+        assertThrows(IllegalArgumentException.class, () -> withMargins(null, null, "-2"));
+    }
+
+    @Test
+    void gripperPlusTailMustBeLessThanShortSideOfMaxSheet() {
+        // Lado menor de 520 × 360 = 360
+        withMargins("300", null, "59.99");
+        IllegalArgumentException equal = assertThrows(IllegalArgumentException.class,
+                () -> withMargins("300", null, "60"));
+        assertTrue(equal.getMessage().contains("lado menor"), equal.getMessage());
+        // Vacío cuenta como 0
+        assertThrows(IllegalArgumentException.class, () -> withMargins("360", null, null));
+        assertThrows(IllegalArgumentException.class, () -> withMargins(null, null, "360"));
+    }
+
+    @Test
+    void twiceSideMarginMustBeLessThanLongSideOfMaxSheet() {
+        // Lado mayor de 520 × 360 = 520 → lateral < 260
+        withMargins(null, "259.99", null);
+        IllegalArgumentException equal = assertThrows(IllegalArgumentException.class,
+                () -> withMargins(null, "260", null));
+        assertTrue(equal.getMessage().contains("lado mayor"), equal.getMessage());
+    }
+
+    @Test
+    void withoutMaxSheetMarginsAreOnlyCheckedForNegatives() {
+        PrintSheetLimits limits = PrintSheetLimits.of(null, null, null, null, bd("900"), bd("900"), bd("900"));
+        assertEquals(bd("900.00"), limits.gripperMarginMm());
+        assertTrue(limits.isEmpty(), "los márgenes no son límites de hoja");
+    }
+
+    @Test
+    void marginsDoNotChangeSheetSizeValidation() {
+        PrintSheetLimits limits = withMargins("10", "4", "5");
+        assertTrue(limits.violations(bd("35"), bd("50")).isEmpty());
+        assertEquals(1, limits.violations(bd("70"), bd("100")).size());
+    }
 }

@@ -32,6 +32,10 @@ CREATE TABLE indicolors.machines (
     max_sheet_height_mm        NUMERIC(10,2),
     min_sheet_width_mm         NUMERIC(10,2),
     min_sheet_height_mm        NUMERIC(10,2),
+    -- Márgenes no imprimibles de máquinas de impresión (mm, opcionales; NULL = sin configurar)
+    gripper_margin_mm          NUMERIC(10,2),
+    side_margin_mm             NUMERIC(10,2),
+    tail_margin_mm             NUMERIC(10,2),
     CONSTRAINT machines_pkey PRIMARY KEY (machine_id),
     CONSTRAINT machines_company_fk
         FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
@@ -85,6 +89,11 @@ CREATE TABLE indicolors.machines (
             max_sheet_width_mm IS NULL AND max_sheet_height_mm IS NULL
             AND min_sheet_width_mm IS NULL AND min_sheet_height_mm IS NULL
         )
+    ),
+    CONSTRAINT machines_print_margins_non_negative_ck CHECK (
+        (gripper_margin_mm IS NULL OR gripper_margin_mm >= 0)
+        AND (side_margin_mm IS NULL OR side_margin_mm >= 0)
+        AND (tail_margin_mm IS NULL OR tail_margin_mm >= 0)
     )
 );
 
@@ -123,6 +132,9 @@ COMMENT ON COLUMN indicolors.machines.max_sheet_width_mm  IS 'Hoja máxima: anch
 COMMENT ON COLUMN indicolors.machines.max_sheet_height_mm IS 'Hoja máxima: alto (mm). Solo máquinas de impresión; opcional, va junto con max_sheet_width_mm.';
 COMMENT ON COLUMN indicolors.machines.min_sheet_width_mm  IS 'Hoja mínima: ancho (mm). Solo máquinas de impresión; opcional, va junto con min_sheet_height_mm.';
 COMMENT ON COLUMN indicolors.machines.min_sheet_height_mm IS 'Hoja mínima: alto (mm). Solo máquinas de impresión; opcional, va junto con min_sheet_width_mm.';
+COMMENT ON COLUMN indicolors.machines.gripper_margin_mm IS 'Pinza (mm): franja de un borde largo por donde la máquina toma el papel; allí no se imprime. Solo máquinas de impresión; NULL = sin configurar.';
+COMMENT ON COLUMN indicolors.machines.side_margin_mm IS 'Margen lateral (mm): franja sin imprimir a cada lado. Solo máquinas de impresión; NULL = sin configurar.';
+COMMENT ON COLUMN indicolors.machines.tail_margin_mm IS 'Margen de cola (mm): franja sin imprimir en el borde opuesto a la pinza. Solo máquinas de impresión; NULL = sin configurar.';
 
 -- Máquina de impresión de cada registro de planchas (production_order_plates se crea en V30, antes que machines).
 -- Sin ON DELETE: una máquina referenciada no se borra.

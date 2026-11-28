@@ -81,6 +81,15 @@ public class MachineEntity implements Persistable<String> {
     @Column(name = "min_sheet_height_mm", precision = 10, scale = 2)
     private BigDecimal minSheetHeightMm;
 
+    @Column(name = "gripper_margin_mm", precision = 10, scale = 2)
+    private BigDecimal gripperMarginMm;
+
+    @Column(name = "side_margin_mm", precision = 10, scale = 2)
+    private BigDecimal sideMarginMm;
+
+    @Column(name = "tail_margin_mm", precision = 10, scale = 2)
+    private BigDecimal tailMarginMm;
+
     @Column(nullable = false)
     private boolean preferred;
 
@@ -270,6 +279,30 @@ public class MachineEntity implements Persistable<String> {
 
     public void setMinSheetHeightMm(BigDecimal minSheetHeightMm) {
         this.minSheetHeightMm = minSheetHeightMm;
+    }
+
+    public BigDecimal getGripperMarginMm() {
+        return gripperMarginMm;
+    }
+
+    public void setGripperMarginMm(BigDecimal gripperMarginMm) {
+        this.gripperMarginMm = gripperMarginMm;
+    }
+
+    public BigDecimal getSideMarginMm() {
+        return sideMarginMm;
+    }
+
+    public void setSideMarginMm(BigDecimal sideMarginMm) {
+        this.sideMarginMm = sideMarginMm;
+    }
+
+    public BigDecimal getTailMarginMm() {
+        return tailMarginMm;
+    }
+
+    public void setTailMarginMm(BigDecimal tailMarginMm) {
+        this.tailMarginMm = tailMarginMm;
     }
 
     public boolean isPreferred() {

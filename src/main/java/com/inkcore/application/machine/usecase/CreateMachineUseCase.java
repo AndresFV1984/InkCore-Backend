@@ -56,7 +56,8 @@ public class CreateMachineUseCase {
                 // Machine valida y normaliza; se descartan si el tipo no es de impresión.
                 new PrintSheetLimits(
                         command.maxSheetWidthMm(), command.maxSheetHeightMm(),
-                        command.minSheetWidthMm(), command.minSheetHeightMm()),
+                        command.minSheetWidthMm(), command.minSheetHeightMm(),
+                        command.gripperMarginMm(), command.sideMarginMm(), command.tailMarginMm()),
                 preferred,
                 state,
                 LocalDate.now(clock),

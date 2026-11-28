@@ -13,6 +13,8 @@ import java.util.List;
  *   <li>Todo valor informado debe ser mayor que 0.</li>
  *   <li>Ancho y alto de cada límite (máximo o mínimo) se informan juntos o ninguno.</li>
  *   <li>La hoja mínima no puede superar la máxima (lado menor con lado menor y lado mayor con lado mayor).</li>
+ *   <li>Pinza, margen lateral y margen de cola son opcionales y ≥ 0; {@code null} = sin configurar (distinto de 0).</li>
+ *   <li>Con hoja máxima: pinza + cola &lt; lado menor y 2 × lateral &lt; lado mayor (vacíos cuentan como 0).</li>
  * </ul>
  * Cada límite es opcional: solo se valida contra los límites configurados.
  */
@@ -20,7 +22,13 @@ public record PrintSheetLimits(
         BigDecimal maxWidthMm,
         BigDecimal maxHeightMm,
         BigDecimal minWidthMm,
-        BigDecimal minHeightMm
+        BigDecimal minHeightMm,
+        /** Pinza: franja de un borde largo por donde la máquina toma el papel (mm). */
+        BigDecimal gripperMarginMm,
+        /** Franja sin imprimir a cada lado (mm). */
+        BigDecimal sideMarginMm,
+        /** Franja sin imprimir en el borde opuesto a la pinza (mm). */
+        BigDecimal tailMarginMm
 ) {
 
     private static final BigDecimal CM_TO_MM = BigDecimal.TEN;
@@ -29,17 +37,43 @@ public record PrintSheetLimits(
     /** Sin límites configurados (máquinas existentes o que no son de impresión). */
     public static final PrintSheetLimits NONE = new PrintSheetLimits(null, null, null, null);
 
-    /** Valida y normaliza (escala 2) los límites recibidos de la API. */
+    /** Solo hoja máxima y mínima (sin márgenes configurados). */
+    public PrintSheetLimits(
+            BigDecimal maxWidthMm,
+            BigDecimal maxHeightMm,
+            BigDecimal minWidthMm,
+            BigDecimal minHeightMm
+    ) {
+        this(maxWidthMm, maxHeightMm, minWidthMm, minHeightMm, null, null, null);
+    }
+
+    /** Valida y normaliza (escala 2) los límites de hoja, sin márgenes. */
     public static PrintSheetLimits of(
             BigDecimal maxWidthMm,
             BigDecimal maxHeightMm,
             BigDecimal minWidthMm,
             BigDecimal minHeightMm
     ) {
+        return of(maxWidthMm, maxHeightMm, minWidthMm, minHeightMm, null, null, null);
+    }
+
+    /** Valida y normaliza (escala 2) los límites y márgenes recibidos de la API. */
+    public static PrintSheetLimits of(
+            BigDecimal maxWidthMm,
+            BigDecimal maxHeightMm,
+            BigDecimal minWidthMm,
+            BigDecimal minHeightMm,
+            BigDecimal gripperMarginMm,
+            BigDecimal sideMarginMm,
+            BigDecimal tailMarginMm
+    ) {
         requirePositiveIfPresent(maxWidthMm, "El ancho de la hoja máxima debe ser mayor que 0");
         requirePositiveIfPresent(maxHeightMm, "El alto de la hoja máxima debe ser mayor que 0");
         requirePositiveIfPresent(minWidthMm, "El ancho de la hoja mínima debe ser mayor que 0");
         requirePositiveIfPresent(minHeightMm, "El alto de la hoja mínima debe ser mayor que 0");
+        requireNonNegativeIfPresent(gripperMarginMm, "La pinza no puede ser negativa");
+        requireNonNegativeIfPresent(sideMarginMm, "El margen lateral no puede ser negativo");
+        requireNonNegativeIfPresent(tailMarginMm, "El margen de cola no puede ser negativo");
         if ((maxWidthMm == null) != (maxHeightMm == null)) {
             throw new IllegalArgumentException("La hoja máxima requiere ancho y alto");
         }
@@ -48,12 +82,27 @@ public record PrintSheetLimits(
         }
         PrintSheetLimits limits = new PrintSheetLimits(
                 normalize(maxWidthMm), normalize(maxHeightMm),
-                normalize(minWidthMm), normalize(minHeightMm)
+                normalize(minWidthMm), normalize(minHeightMm),
+                normalize(gripperMarginMm), normalize(sideMarginMm), normalize(tailMarginMm)
         );
         if (limits.hasMax() && limits.hasMin()) {
             if (limits.minShortMm().compareTo(limits.maxShortMm()) > 0
                     || limits.minLongMm().compareTo(limits.maxLongMm()) > 0) {
                 throw new IllegalArgumentException("La hoja mínima no puede superar la hoja máxima");
+            }
+        }
+        if (limits.hasMax()) {
+            BigDecimal gripperPlusTail = zeroIfNull(limits.gripperMarginMm()).add(zeroIfNull(limits.tailMarginMm()));
+            if (gripperPlusTail.compareTo(limits.maxShortMm()) >= 0) {
+                throw new IllegalArgumentException("La pinza más el margen de cola ("
+                        + format(gripperPlusTail) + " mm) debe ser menor que el lado menor de la hoja máxima ("
+                        + format(limits.maxShortMm()) + " mm)");
+            }
+            BigDecimal bothSides = zeroIfNull(limits.sideMarginMm()).multiply(BigDecimal.valueOf(2));
+            if (bothSides.compareTo(limits.maxLongMm()) >= 0) {
+                throw new IllegalArgumentException("Dos veces el margen lateral ("
+                        + format(bothSides) + " mm) debe ser menor que el lado mayor de la hoja máxima ("
+                        + format(limits.maxLongMm()) + " mm)");
             }
         }
         return limits;
@@ -119,6 +168,16 @@ public record PrintSheetLimits(
         if (value != null && value.signum() <= 0) {
             throw new IllegalArgumentException(message);
         }
+    }
+
+    private static void requireNonNegativeIfPresent(BigDecimal value, String message) {
+        if (value != null && value.signum() < 0) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private static BigDecimal normalize(BigDecimal value) {

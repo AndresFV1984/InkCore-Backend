@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS indicolors.production_order_plates (
     plate_replacement         BOOLEAN                     NOT NULL DEFAULT FALSE,
     replacement_quantity      INTEGER,
 
+    -- Asistente de montaje (solo se llenan al aplicar una sugerencia)
+    mount_width_mm            NUMERIC(10,2),
+    mount_height_mm           NUMERIC(10,2),
+    bleed_mm                  NUMERIC(10,2),
+    piece_gap_mm              NUMERIC(10,2),
+    mount_paper_type_id       CHARACTER VARYING(64),
+    mount_paper_grammage      NUMERIC(10,2),
+    mount_coated_filter       CHARACTER VARYING(8),
+    suggested_paper_id        CHARACTER VARYING(64),
+
     created_at                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
     updated_at                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
 
@@ -39,7 +49,17 @@ CREATE TABLE IF NOT EXISTS indicolors.production_order_plates (
     CONSTRAINT production_order_plates_plate_type_fk FOREIGN KEY (plate_type_id) REFERENCES indicolors.plate_types (plate_type_id),
     CONSTRAINT production_order_plates_quantity_check CHECK (quantity > 0),
     CONSTRAINT production_order_plates_sheet_width_cm_check CHECK (sheet_width_cm IS NULL OR sheet_width_cm > 0),
-    CONSTRAINT production_order_plates_sheet_height_cm_check CHECK (sheet_height_cm IS NULL OR sheet_height_cm > 0)
+    CONSTRAINT production_order_plates_sheet_height_cm_check CHECK (sheet_height_cm IS NULL OR sheet_height_cm > 0),
+    CONSTRAINT fk_production_order_plates_suggested_paper FOREIGN KEY (suggested_paper_id) REFERENCES indicolors.papers (paper_id),
+    CONSTRAINT production_order_plates_mounting_check CHECK (
+        ((mount_width_mm IS NULL) = (mount_height_mm IS NULL))
+        AND (mount_width_mm IS NULL OR mount_width_mm > 0)
+        AND (mount_height_mm IS NULL OR mount_height_mm > 0)
+        AND (bleed_mm IS NULL OR bleed_mm >= 0)
+        AND (piece_gap_mm IS NULL OR piece_gap_mm >= 0)
+        AND (mount_paper_grammage IS NULL OR mount_paper_grammage > 0)
+        AND (mount_coated_filter IS NULL OR mount_coated_filter IN ('ALL', 'YES', 'NO'))
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_production_order_plates_company_id ON indicolors.production_order_plates (company_id);
@@ -72,6 +92,14 @@ COMMENT ON COLUMN indicolors.production_order_plates.manual_entry IS 'True=los v
 COMMENT ON COLUMN indicolors.production_order_plates.plate_supply IS 'Origen de suministro de la plancha';
 COMMENT ON COLUMN indicolors.production_order_plates.plate_replacement IS 'True=esta plancha es una reposición';
 COMMENT ON COLUMN indicolors.production_order_plates.replacement_quantity IS 'Cantidad de reposición, cuando plate_replacement=true';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_width_mm IS 'Asistente de montaje: ancho a montar (mm), sin sangrado';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_height_mm IS 'Asistente de montaje: alto a montar (mm), sin sangrado';
+COMMENT ON COLUMN indicolors.production_order_plates.bleed_mm IS 'Asistente de montaje: sangrado por lado (mm)';
+COMMENT ON COLUMN indicolors.production_order_plates.piece_gap_mm IS 'Asistente de montaje: separación entre piezas (mm)';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_paper_type_id IS 'Asistente de montaje: tipo de papel filtrado (FK paper_types, se agrega en la migración de paper_types)';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_paper_grammage IS 'Asistente de montaje: gramaje filtrado';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_coated_filter IS 'Asistente de montaje: filtro de esmaltado ALL|YES|NO';
+COMMENT ON COLUMN indicolors.production_order_plates.suggested_paper_id IS 'Asistente de montaje: papel sugerido aplicado';
 COMMENT ON COLUMN indicolors.production_order_plates.created_at IS 'Fecha y hora de creación del registro';
 COMMENT ON COLUMN indicolors.production_order_plates.updated_at IS 'Fecha y hora de la última actualización del registro';
 

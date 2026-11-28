@@ -21,6 +21,9 @@ public record UpdateMachineCommand(
         BigDecimal maxSheetHeightMm,
         BigDecimal minSheetWidthMm,
         BigDecimal minSheetHeightMm,
+        BigDecimal gripperMarginMm,
+        BigDecimal sideMarginMm,
+        BigDecimal tailMarginMm,
         Boolean preferred,
         boolean state
 ) {

@@ -55,6 +55,7 @@ public class UpdateProductionOrderSpecificationsUseCase {
                 command.proposalQuantity2(),
                 support.now()
         );
+        order.applyFinalPieceSize(command.finalWidthMm(), command.finalHeightMm(), false);
         operatorsApplier.apply(
                 order,
                 companyId,

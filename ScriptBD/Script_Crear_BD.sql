@@ -792,6 +792,7 @@ CREATE TABLE indicolors.papers (
     paper_id             CHARACTER VARYING(64)  NOT NULL DEFAULT gen_random_uuid()::text,
     company_id           CHARACTER VARYING(64)  NOT NULL,
     name                 CHARACTER VARYING(150) NOT NULL,
+    paper_type_id        CHARACTER VARYING(64),
     grammage             NUMERIC(6,2),
     width                NUMERIC(10,2)          NOT NULL,
     height               NUMERIC(10,2)          NOT NULL,
@@ -837,11 +838,13 @@ CREATE INDEX idx_papers_state ON indicolors.papers (state);
 CREATE INDEX idx_papers_company_state ON indicolors.papers (company_id, state);
 CREATE INDEX idx_papers_is_coated ON indicolors.papers (is_coated);
 CREATE INDEX idx_papers_company_accepts_remnants ON indicolors.papers (company_id, accepts_remnants);
+CREATE INDEX idx_papers_paper_type_id ON indicolors.papers (paper_type_id);
 
 COMMENT ON TABLE indicolors.papers IS 'Catalogo de papeles por compania: tipo, gramaje, formato (width x height x unit), esmaltado, politica de remanentes y estado';
 COMMENT ON COLUMN indicolors.papers.paper_id IS 'Identificador unico del papel';
 COMMENT ON COLUMN indicolors.papers.company_id IS 'Identificador de la empresa duena del papel';
 COMMENT ON COLUMN indicolors.papers.name IS 'Tipo o nombre comercial del papel (ej. Bond, Couche)';
+COMMENT ON COLUMN indicolors.papers.paper_type_id IS 'Tipo de papel (FK paper_types, se agrega en la migración de paper_types). NULL en papeles sin tipo asignado';
 COMMENT ON COLUMN indicolors.papers.grammage IS 'Gramaje en g por m2; NULL si aun no se conoce';
 COMMENT ON COLUMN indicolors.papers.width IS 'Ancho del formato o pliego de compra';
 COMMENT ON COLUMN indicolors.papers.height IS 'Alto del formato o pliego de compra';
@@ -1358,6 +1361,9 @@ CREATE TABLE indicolors.production_orders (
     proposal_quantity_1              INTEGER,
     proposal_quantity_2              INTEGER,
     specifications_completed_at      TIMESTAMP WITHOUT TIME ZONE,
+    -- Medida final de la pieza terminada (mm), sin sangrado
+    final_width_mm                   NUMERIC(10,2),
+    final_height_mm                  NUMERIC(10,2),
 
     -- Progreso de pasos que no tienen tabla 1:1 propia
     cutting_completed_at             TIMESTAMP WITHOUT TIME ZONE,
@@ -1389,6 +1395,12 @@ CREATE TABLE indicolors.production_orders (
     CONSTRAINT production_orders_seller_fk FOREIGN KEY (seller_id) REFERENCES indicolors.sellers (seller_id),
     CONSTRAINT production_orders_requested_quantity_check CHECK (requested_quantity > 0),
     CONSTRAINT production_orders_priority_rank_check CHECK (priority_rank > 0),
+    CONSTRAINT production_orders_final_size_check CHECK (
+        -- Ambos o ninguno (órdenes antiguas sin medida).
+        ((final_width_mm IS NULL) = (final_height_mm IS NULL))
+        AND (final_width_mm IS NULL OR final_width_mm > 0)
+        AND (final_height_mm IS NULL OR final_height_mm > 0)
+    ),
     CONSTRAINT production_orders_status_check CHECK (status IN (
         'PENDING',
         'PAUSED',
@@ -1426,6 +1438,8 @@ COMMENT ON COLUMN indicolors.production_orders.requested_quantity IS 'Cantidad s
 COMMENT ON COLUMN indicolors.production_orders.proposal_quantity_1 IS 'Cantidad alterna de propuesta 1 para comparativo de costeo (opcional)';
 COMMENT ON COLUMN indicolors.production_orders.proposal_quantity_2 IS 'Cantidad alterna de propuesta 2 para comparativo de costeo (opcional)';
 COMMENT ON COLUMN indicolors.production_orders.specifications_completed_at IS 'Fecha/hora en que se completó el paso de Especificaciones';
+COMMENT ON COLUMN indicolors.production_orders.final_width_mm IS 'Especificaciones: ancho final de la pieza terminada (mm), sin sangrado. NULL en órdenes antiguas';
+COMMENT ON COLUMN indicolors.production_orders.final_height_mm IS 'Especificaciones: alto final de la pieza terminada (mm), sin sangrado. NULL en órdenes antiguas';
 COMMENT ON COLUMN indicolors.production_orders.cutting_completed_at IS 'Fecha/hora en que se completó el paso de Corte de papel';
 COMMENT ON COLUMN indicolors.production_orders.printing_completed_at IS 'Fecha/hora en que se completó el paso de Impresión';
 COMMENT ON COLUMN indicolors.production_orders.finished_products_completed_at IS 'Fecha/hora en que se completó el paso de Terminados';
@@ -1758,6 +1772,16 @@ CREATE TABLE indicolors.production_order_plates (
     plate_replacement         BOOLEAN                     NOT NULL DEFAULT FALSE,
     replacement_quantity      INTEGER,
 
+    -- Asistente de montaje (solo se llenan al aplicar una sugerencia)
+    mount_width_mm            NUMERIC(10,2),
+    mount_height_mm           NUMERIC(10,2),
+    bleed_mm                  NUMERIC(10,2),
+    piece_gap_mm              NUMERIC(10,2),
+    mount_paper_type_id       CHARACTER VARYING(64),
+    mount_paper_grammage      NUMERIC(10,2),
+    mount_coated_filter       CHARACTER VARYING(8),
+    suggested_paper_id        CHARACTER VARYING(64),
+
     created_at                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
     updated_at                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
 
@@ -1767,7 +1791,17 @@ CREATE TABLE indicolors.production_order_plates (
     CONSTRAINT production_order_plates_plate_type_fk FOREIGN KEY (plate_type_id) REFERENCES indicolors.plate_types (plate_type_id),
     CONSTRAINT production_order_plates_quantity_check CHECK (quantity > 0),
     CONSTRAINT production_order_plates_sheet_width_cm_check CHECK (sheet_width_cm IS NULL OR sheet_width_cm > 0),
-    CONSTRAINT production_order_plates_sheet_height_cm_check CHECK (sheet_height_cm IS NULL OR sheet_height_cm > 0)
+    CONSTRAINT production_order_plates_sheet_height_cm_check CHECK (sheet_height_cm IS NULL OR sheet_height_cm > 0),
+    CONSTRAINT fk_production_order_plates_suggested_paper FOREIGN KEY (suggested_paper_id) REFERENCES indicolors.papers (paper_id),
+    CONSTRAINT production_order_plates_mounting_check CHECK (
+        ((mount_width_mm IS NULL) = (mount_height_mm IS NULL))
+        AND (mount_width_mm IS NULL OR mount_width_mm > 0)
+        AND (mount_height_mm IS NULL OR mount_height_mm > 0)
+        AND (bleed_mm IS NULL OR bleed_mm >= 0)
+        AND (piece_gap_mm IS NULL OR piece_gap_mm >= 0)
+        AND (mount_paper_grammage IS NULL OR mount_paper_grammage > 0)
+        AND (mount_coated_filter IS NULL OR mount_coated_filter IN ('ALL', 'YES', 'NO'))
+    )
 );
 
 CREATE INDEX idx_production_order_plates_company_id ON indicolors.production_order_plates (company_id);
@@ -1800,6 +1834,14 @@ COMMENT ON COLUMN indicolors.production_order_plates.manual_entry IS 'True=los v
 COMMENT ON COLUMN indicolors.production_order_plates.plate_supply IS 'Origen de suministro de la plancha';
 COMMENT ON COLUMN indicolors.production_order_plates.plate_replacement IS 'True=esta plancha es una reposición';
 COMMENT ON COLUMN indicolors.production_order_plates.replacement_quantity IS 'Cantidad de reposición, cuando plate_replacement=true';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_width_mm IS 'Asistente de montaje: ancho a montar (mm), sin sangrado';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_height_mm IS 'Asistente de montaje: alto a montar (mm), sin sangrado';
+COMMENT ON COLUMN indicolors.production_order_plates.bleed_mm IS 'Asistente de montaje: sangrado por lado (mm)';
+COMMENT ON COLUMN indicolors.production_order_plates.piece_gap_mm IS 'Asistente de montaje: separación entre piezas (mm)';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_paper_type_id IS 'Asistente de montaje: tipo de papel filtrado (FK paper_types, se agrega en la migración de paper_types)';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_paper_grammage IS 'Asistente de montaje: gramaje filtrado';
+COMMENT ON COLUMN indicolors.production_order_plates.mount_coated_filter IS 'Asistente de montaje: filtro de esmaltado ALL|YES|NO';
+COMMENT ON COLUMN indicolors.production_order_plates.suggested_paper_id IS 'Asistente de montaje: papel sugerido aplicado';
 COMMENT ON COLUMN indicolors.production_order_plates.created_at IS 'Fecha y hora de creación del registro';
 COMMENT ON COLUMN indicolors.production_order_plates.updated_at IS 'Fecha y hora de la última actualización del registro';
 
@@ -1847,6 +1889,10 @@ CREATE TABLE indicolors.production_order_paper_rows (
     cut_layout_size               CHARACTER VARYING(30),
     pieces_per_sheet              SMALLINT,
     cut_value                     NUMERIC(12,2),
+    -- Cálculo automático de tamaños por pliego + tarifa de corte
+    layout_mode                   CHARACTER VARYING(10)       NOT NULL DEFAULT 'MANUAL',
+    cut_rate_id                   CHARACTER VARYING(64),
+    trim_mm_snapshot              NUMERIC(6,2),
 
     is_paper_cut                  BOOLEAN,
     delivered_sheets_by_client    INTEGER,
@@ -1884,7 +1930,11 @@ CREATE TABLE indicolors.production_order_paper_rows (
     CONSTRAINT production_order_paper_rows_plant_sheet_cost_check
         CHECK (plant_sheet_cost IS NULL OR plant_sheet_cost >= 0),
     CONSTRAINT production_order_paper_rows_total_plant_paper_value_check
-        CHECK (total_plant_paper_value IS NULL OR total_plant_paper_value >= 0)
+        CHECK (total_plant_paper_value IS NULL OR total_plant_paper_value >= 0),
+    CONSTRAINT production_order_paper_rows_layout_mode_check
+        CHECK (layout_mode IN ('MANUAL', 'AUTO')),
+    CONSTRAINT production_order_paper_rows_trim_mm_snapshot_check
+        CHECK (trim_mm_snapshot IS NULL OR trim_mm_snapshot >= 0)
 );
 
 CREATE INDEX idx_production_order_paper_rows_company_id ON indicolors.production_order_paper_rows (company_id);
@@ -1896,12 +1946,16 @@ CREATE INDEX idx_production_order_paper_rows_paper_id ON indicolors.production_o
 CREATE INDEX idx_production_order_paper_rows_supplier_id ON indicolors.production_order_paper_rows (supplier_id);
 CREATE INDEX idx_production_order_paper_rows_cut_layout_id ON indicolors.production_order_paper_rows (cut_layout_id);
 CREATE INDEX idx_production_order_paper_rows_paper_remnant_id ON indicolors.production_order_paper_rows (paper_remnant_id);
+CREATE INDEX idx_production_order_paper_rows_cut_rate_id ON indicolors.production_order_paper_rows (cut_rate_id);
 
 COMMENT ON TABLE indicolors.production_order_paper_rows IS 'Corte de papel por plancha, 0..N filas (incluye filas de faltante cubierto por litografía)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_id IS 'Papel seleccionado del catálogo (FK a papers)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.supplier_id IS 'Proveedor del precio usado para valor hoja en este corte';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_name IS 'Snapshot del nombre del papel al momento de guardar';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_size IS 'Snapshot del formato del papel al momento de guardar';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.layout_mode IS 'MANUAL = despiece del catálogo; AUTO = tamaños por pliego calculados desde el papel y el tamaño hoja de Preprensa';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_rate_id IS 'Tarifa de corte aplicada en modo AUTO (FK cut_rates, se agrega en la migración de cut_rates); cut_value guarda el valor congelado';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.trim_mm_snapshot IS 'Refile por borde (mm) usado al calcular en modo AUTO (company_settings.cut_trim_mm al guardar)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.planned_waste_percentage IS 'Merma de corte aplicada (company_waste_settings u override de OP; no del waste sugerido del papel-despiece)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_remnant_id IS 'Remanente usado como origen del corte (opcional; FK paper_remnants)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.remnant_quantity_used IS 'Unidades descontadas de quantity_available del remanente al guardar el corte';
@@ -3992,6 +4046,10 @@ CREATE TABLE indicolors.machines (
     max_sheet_height_mm        NUMERIC(10,2),
     min_sheet_width_mm         NUMERIC(10,2),
     min_sheet_height_mm        NUMERIC(10,2),
+    -- Márgenes no imprimibles de máquinas de impresión (mm, opcionales; NULL = sin configurar)
+    gripper_margin_mm          NUMERIC(10,2),
+    side_margin_mm             NUMERIC(10,2),
+    tail_margin_mm             NUMERIC(10,2),
     CONSTRAINT machines_pkey PRIMARY KEY (machine_id),
     CONSTRAINT machines_company_fk
         FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
@@ -4042,6 +4100,11 @@ CREATE TABLE indicolors.machines (
             max_sheet_width_mm IS NULL AND max_sheet_height_mm IS NULL
             AND min_sheet_width_mm IS NULL AND min_sheet_height_mm IS NULL
         )
+    ),
+    CONSTRAINT machines_print_margins_non_negative_ck CHECK (
+        (gripper_margin_mm IS NULL OR gripper_margin_mm >= 0)
+        AND (side_margin_mm IS NULL OR side_margin_mm >= 0)
+        AND (tail_margin_mm IS NULL OR tail_margin_mm >= 0)
     )
 );
 
@@ -4080,6 +4143,9 @@ COMMENT ON COLUMN indicolors.machines.max_sheet_width_mm  IS 'Hoja máxima: anch
 COMMENT ON COLUMN indicolors.machines.max_sheet_height_mm IS 'Hoja máxima: alto (mm). Solo máquinas de impresión; opcional, va junto con max_sheet_width_mm.';
 COMMENT ON COLUMN indicolors.machines.min_sheet_width_mm  IS 'Hoja mínima: ancho (mm). Solo máquinas de impresión; opcional, va junto con min_sheet_height_mm.';
 COMMENT ON COLUMN indicolors.machines.min_sheet_height_mm IS 'Hoja mínima: alto (mm). Solo máquinas de impresión; opcional, va junto con min_sheet_width_mm.';
+COMMENT ON COLUMN indicolors.machines.gripper_margin_mm IS 'Pinza (mm): franja de un borde largo por donde la máquina toma el papel; allí no se imprime. Solo máquinas de impresión; NULL = sin configurar.';
+COMMENT ON COLUMN indicolors.machines.side_margin_mm IS 'Margen lateral (mm): franja sin imprimir a cada lado. Solo máquinas de impresión; NULL = sin configurar.';
+COMMENT ON COLUMN indicolors.machines.tail_margin_mm IS 'Margen de cola (mm): franja sin imprimir en el borde opuesto a la pinza. Solo máquinas de impresión; NULL = sin configurar.';
 
 -- Máquina de impresión de cada registro de planchas (sin ON DELETE: una máquina referenciada no se borra).
 ALTER TABLE indicolors.production_order_plates
@@ -5634,11 +5700,173 @@ GRANT ALL PRIVILEGES ON TABLE indicolors.device_sync_logs TO indicolors_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.device_sync_logs TO indicolors_app;
 
 
+-- ============================================================================
+-- 52. CONFIGURACIÓN, TARIFAS DE CORTE Y TIPOS DE PAPEL (Flyway V77–V79)
+-- ============================================================================
+
+-- Tabla company_settings: parámetros generales de la aplicación por compañía
+-- (pantalla Configuración). Columnas tipadas, una fila por compañía.
+-- Si la compañía no tiene fila, el API responde los valores por defecto.
+
+CREATE TABLE IF NOT EXISTS indicolors.company_settings (
+    company_id         CHARACTER VARYING(64)        NOT NULL,
+    cut_trim_mm        NUMERIC(6,2)                 NOT NULL DEFAULT 0,
+    prepress_bleed_mm  NUMERIC(5,2)                 NOT NULL DEFAULT 3,
+    updated_at         TIMESTAMP WITHOUT TIME ZONE  NOT NULL DEFAULT now(),
+    CONSTRAINT company_settings_pkey PRIMARY KEY (company_id),
+    CONSTRAINT company_settings_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT company_settings_cut_trim_mm_check
+        CHECK (cut_trim_mm >= 0 AND cut_trim_mm <= 100),
+    CONSTRAINT company_settings_prepress_bleed_mm_check
+        CHECK (prepress_bleed_mm >= 0 AND prepress_bleed_mm <= 20)
+);
+
+COMMENT ON TABLE indicolors.company_settings IS 'Parámetros generales por compañía (pantalla Configuración), agrupados por módulo del menú';
+COMMENT ON COLUMN indicolors.company_settings.company_id IS 'Compañía dueña de la configuración';
+COMMENT ON COLUMN indicolors.company_settings.cut_trim_mm IS 'Producción › Corte: refile por borde (mm) que la guillotina recorta al pliego antes de dividirlo. 0 = pliego completo';
+COMMENT ON COLUMN indicolors.company_settings.prepress_bleed_mm IS 'Producción › Preprensa: milímetros que el diseño se extiende por fuera de cada lado de la pieza y se eliminan al refilar. Se precarga en los nuevos registros de planchas. 0 a 20 mm';
+COMMENT ON COLUMN indicolors.company_settings.updated_at IS 'Fecha y hora de la última actualización';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.company_settings TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.company_settings TO indicolors_app;
+
+-- Una fila por compañía con los valores iniciales; las que ya tienen fila no se tocan.
+INSERT INTO indicolors.company_settings (company_id)
+SELECT c.company_id
+FROM indicolors.companies c
+ON CONFLICT (company_id) DO NOTHING;
+
+-- Tabla cut_rates (catálogo Tarifas de corte, menú Papel).
+-- El precio del corte depende de cuántos tamaños salen de un pliego; reemplaza
+-- gradualmente el cut_value de los despieces asociados a cada papel.
+
+CREATE TABLE IF NOT EXISTS indicolors.cut_rates (
+    cut_rate_id              CHARACTER VARYING(64)   NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id               CHARACTER VARYING(64)   NOT NULL,
+    name                     CHARACTER VARYING(150)  NOT NULL,
+    min_sizes_per_sheet      INTEGER                 NOT NULL,
+    max_sizes_per_sheet      INTEGER                 NOT NULL,
+    cut_value                NUMERIC(12,2)           NOT NULL,
+    state                    BOOLEAN                 NOT NULL DEFAULT TRUE,
+    creation_date            DATE                    NOT NULL DEFAULT CURRENT_DATE,
+    updated_at               TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT cut_rates_pkey PRIMARY KEY (cut_rate_id),
+    CONSTRAINT cut_rates_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT cut_rates_name_company_unique UNIQUE (company_id, name),
+    CONSTRAINT cut_rates_min_sizes_check CHECK (min_sizes_per_sheet >= 1),
+    CONSTRAINT cut_rates_range_check CHECK (max_sizes_per_sheet >= min_sizes_per_sheet),
+    CONSTRAINT cut_rates_cut_value_check CHECK (cut_value > 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cut_rates_company_id ON indicolors.cut_rates (company_id);
+CREATE INDEX IF NOT EXISTS idx_cut_rates_company_state ON indicolors.cut_rates (company_id, state);
+
+COMMENT ON TABLE indicolors.cut_rates IS 'Tarifas de corte por rango de tamaños por pliego. Los rangos activos de una compañía no se cruzan (se valida en el API)';
+COMMENT ON COLUMN indicolors.cut_rates.cut_rate_id IS 'Identificador único de la tarifa';
+COMMENT ON COLUMN indicolors.cut_rates.company_id IS 'Compañía dueña de la tarifa';
+COMMENT ON COLUMN indicolors.cut_rates.name IS 'Nombre de la tarifa (ej. Corte 3 a 4 tamaños)';
+COMMENT ON COLUMN indicolors.cut_rates.min_sizes_per_sheet IS 'Tamaños por pliego: desde (inclusive)';
+COMMENT ON COLUMN indicolors.cut_rates.max_sizes_per_sheet IS 'Tamaños por pliego: hasta (inclusive)';
+COMMENT ON COLUMN indicolors.cut_rates.cut_value IS 'Valor del corte por unidad de empaque (COP); se usa igual que el cut_value del despiece';
+COMMENT ON COLUMN indicolors.cut_rates.state IS 'True=Activo, False=Inactivo';
+COMMENT ON COLUMN indicolors.cut_rates.creation_date IS 'Fecha de registro de la tarifa';
+COMMENT ON COLUMN indicolors.cut_rates.updated_at IS 'Fecha y hora de la última actualización';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.cut_rates TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.cut_rates TO indicolors_app;
+
+-- Tarifa de corte de cada fila de corte (production_order_paper_rows se crea en V31, antes que cut_rates).
+ALTER TABLE indicolors.production_order_paper_rows
+    ADD CONSTRAINT production_order_paper_rows_cut_rate_fk
+        FOREIGN KEY (cut_rate_id) REFERENCES indicolors.cut_rates (cut_rate_id);
+
+-- Catálogo de tipos de papel (ej. BOND, PROPALCOTE).
+-- papers.paper_type_id (V20) y production_order_plates.mount_paper_type_id (V30) se crean antes
+-- que esta tabla; aquí solo se agregan sus FK.
+
+CREATE TABLE IF NOT EXISTS indicolors.paper_types (
+    paper_type_id   CHARACTER VARYING(64)        NOT NULL DEFAULT gen_random_uuid()::text,
+    company_id      CHARACTER VARYING(64)        NOT NULL,
+    name            CHARACTER VARYING(80)        NOT NULL,
+    state           BOOLEAN                      NOT NULL DEFAULT TRUE,
+    creation_date   DATE                         NOT NULL DEFAULT CURRENT_DATE,
+    updated_at      TIMESTAMP WITHOUT TIME ZONE  NOT NULL DEFAULT now(),
+    CONSTRAINT paper_types_pkey PRIMARY KEY (paper_type_id),
+    CONSTRAINT paper_types_company_fk
+        FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
+    CONSTRAINT paper_types_name_not_blank_check CHECK (length(trim(name)) > 0)
+);
+
+-- Nombre único por compañía sin distinguir mayúsculas ni espacios al inicio o al final.
+CREATE UNIQUE INDEX IF NOT EXISTS paper_types_company_name_unique
+    ON indicolors.paper_types (company_id, lower(trim(name)));
+CREATE INDEX IF NOT EXISTS idx_paper_types_company_state
+    ON indicolors.paper_types (company_id, state);
+
+COMMENT ON TABLE indicolors.paper_types IS 'Tipos de papel (ej. BOND): agrupan los papeles del mismo material con distinto gramaje o formato';
+COMMENT ON COLUMN indicolors.paper_types.name IS 'Nombre del tipo; único por compañía sin distinguir mayúsculas ni espacios al inicio/final';
+COMMENT ON COLUMN indicolors.paper_types.state IS 'True=Activo, False=Inactivo. Inactivo: no se asigna a papeles nuevos; los que ya lo usan lo conservan';
+
+GRANT ALL PRIVILEGES ON TABLE indicolors.paper_types TO indicolors_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.paper_types TO indicolors_app;
+
+-- FK circulares: papers y production_order_plates se crean antes que paper_types.
+-- RESTRICT: no se puede borrar un tipo que algún papel usa.
+ALTER TABLE indicolors.papers
+    ADD CONSTRAINT papers_paper_type_fk
+        FOREIGN KEY (paper_type_id) REFERENCES indicolors.paper_types (paper_type_id) ON DELETE RESTRICT;
+
+ALTER TABLE indicolors.production_order_plates
+    ADD CONSTRAINT fk_production_order_plates_mount_paper_type
+        FOREIGN KEY (mount_paper_type_id) REFERENCES indicolors.paper_types (paper_type_id);
+
+-- Asignación inicial de tipos de papel aprobada por el usuario (2026-11-28).
+-- Solo toca papeles SIN tipo (paper_type_id IS NULL) y no modifica nombres, gramajes,
+-- formatos ni precios. Los nombres se interpretan tal como están escritos: los que tienen
+-- espacios dobles (ej. "PROPALCOTE  115") NO coinciden y quedan sin tipo para que el usuario
+-- los corrija. "Couche 150g" queda sin tipo (caso dudoso).
+--
+--   BOND        ← "BOND <gramaje>"
+--   PROPALCOTE  ← "PROPALCOTE <gramaje>" (también "Propalcote 115g")
+--   CARTON      ← "CARTON <calibre>" (ej. "CARTON 0.30")
+--   ADHESIVO    ← "ADH <variante>" (CORRIENTE, SEGURIDAD, P4, POLIPROPILENO)
+
+CREATE TEMPORARY TABLE paper_type_rules (type_name VARCHAR(80), name_pattern TEXT) ON COMMIT DROP;
+
+INSERT INTO paper_type_rules (type_name, name_pattern) VALUES
+    ('BOND',       '^BOND [0-9]+$'),
+    ('PROPALCOTE', '^PROPALCOTE [0-9]+G?$'),
+    ('CARTON',     '^CARTON [0-9]+(\.[0-9]+)?$'),
+    ('ADHESIVO',   '^ADH [A-Z0-9]+$');
+
+-- 1) Crear el tipo solo en las compañías que tienen papeles que coinciden.
+INSERT INTO indicolors.paper_types (company_id, name, state)
+SELECT DISTINCT p.company_id, r.type_name, TRUE
+FROM indicolors.papers p
+JOIN paper_type_rules r ON upper(p.name) ~ r.name_pattern
+WHERE p.paper_type_id IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM indicolors.paper_types t
+      WHERE t.company_id = p.company_id
+        AND lower(trim(t.name)) = lower(r.type_name)
+  );
+
+-- 2) Asignar el tipo a esos papeles.
+UPDATE indicolors.papers p
+SET paper_type_id = t.paper_type_id
+FROM paper_type_rules r, indicolors.paper_types t
+WHERE p.paper_type_id IS NULL
+  AND upper(p.name) ~ r.name_pattern
+  AND t.company_id = p.company_id
+  AND lower(trim(t.name)) = lower(r.type_name);
+
 -- Refuerzo final (incluye tablas CPC creadas después del GRANT de la sección 50.7).
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA indicolors TO indicolors_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA indicolors TO indicolors_app;
 
 -- ============================================================================
 -- FIN DEL SCRIPT
--- Alineado con Flyway V1–V76 (un archivo por tabla; CREATE completo, sin ADD COLUMN).
+-- Alineado con Flyway V1–V79 (un archivo por tabla; todas las columnas en el CREATE TABLE, sin ADD COLUMN).
 -- ============================================================================

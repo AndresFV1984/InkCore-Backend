@@ -12,6 +12,7 @@ import com.inkcore.domain.productionorder.model.OutsourcedItemUsage;
 import com.inkcore.domain.productionorder.model.OutsourcedStage;
 import com.inkcore.domain.productionorder.model.PaperRow;
 import com.inkcore.domain.productionorder.model.Plate;
+import com.inkcore.domain.productionorder.model.PlateMounting;
 import com.inkcore.domain.productionorder.model.PostpressLine;
 import com.inkcore.domain.productionorder.model.PostpressRecord;
 import com.inkcore.domain.productionorder.model.PrepressDetails;
@@ -86,6 +87,10 @@ public record ProductionOrderResponse(
         String sellerId,
         LocalDate orderDate,
         Integer requestedQuantity,
+        @Schema(description = "Ancho final de la pieza (mm), sin sangrado; null en órdenes antiguas", example = "215.50")
+        BigDecimal finalWidthMm,
+        @Schema(description = "Alto final de la pieza (mm), sin sangrado; null en órdenes antiguas", example = "280.00")
+        BigDecimal finalHeightMm,
         @Schema(
                 description = "Total del panel Cobro: suma de etapas menos descuentos. "
                         + "No incluye adicionales negociados. En GET detalle se calcula en memoria "
@@ -256,6 +261,8 @@ public record ProductionOrderResponse(
                 order.getSellerId(),
                 order.getOrderDate(),
                 order.getRequestedQuantity(),
+                order.getFinalWidthMm(),
+                order.getFinalHeightMm(),
                 totalToCharge,
                 order.getNegotiatedAdditionsTotal(),
                 amountToCollect,
@@ -325,6 +332,8 @@ public record ProductionOrderResponse(
                 order.getSellerId(),
                 order.getOrderDate(),
                 order.getRequestedQuantity(),
+                order.getFinalWidthMm(),
+                order.getFinalHeightMm(),
                 totalToCharge,
                 order.getNegotiatedAdditionsTotal(),
                 amountToCollect,
@@ -598,7 +607,9 @@ public record ProductionOrderResponse(
             Boolean manualEntry,
             String plateSupply,
             Boolean plateReplacement,
-            Integer replacementQuantity
+            Integer replacementQuantity,
+            @Schema(description = "Asistente de montaje aplicado; null si no se usó")
+            PlateMountingResponse mounting
     ) {
         static PlateResponse from(Plate p) {
             return new PlateResponse(
@@ -622,7 +633,33 @@ public record ProductionOrderResponse(
                     p.isManualEntry(),
                     p.getPlateSupply(),
                     p.isPlateReplacement(),
-                    p.getReplacementQuantity()
+                    p.getReplacementQuantity(),
+                    PlateMountingResponse.from(p.getMounting())
+            );
+        }
+    }
+
+    @Schema(name = "ProductionOrderPlateMountingResponse")
+    public record PlateMountingResponse(
+            BigDecimal mountWidthMm,
+            BigDecimal mountHeightMm,
+            BigDecimal bleedMm,
+            BigDecimal pieceGapMm,
+            String paperTypeId,
+            BigDecimal paperGrammage,
+            @Schema(allowableValues = {"ALL", "YES", "NO"})
+            String coatedFilter,
+            String suggestedPaperId
+    ) {
+        static PlateMountingResponse from(PlateMounting m) {
+            if (m == null) {
+                return null;
+            }
+            return new PlateMountingResponse(
+                    m.mountWidthMm(), m.mountHeightMm(), m.bleedMm(), m.pieceGapMm(),
+                    m.paperTypeId(), m.paperGrammage(),
+                    m.coatedFilter() == null ? null : m.coatedFilter().name(),
+                    m.suggestedPaperId()
             );
         }
     }
@@ -691,7 +728,14 @@ public record ProductionOrderResponse(
             BigDecimal plantSheetCost,
             @Schema(description = "Total costo planta de papel (hojas × plantSheetCost). Distinto de totalPaperValue (cobro).",
                     example = "107100.00")
-            BigDecimal totalPlantPaperValue
+            BigDecimal totalPlantPaperValue,
+            @Schema(description = "MANUAL = despiece del catálogo; AUTO = cálculo automático + tarifa de corte",
+                    allowableValues = {"MANUAL", "AUTO"}, example = "AUTO")
+            String layoutMode,
+            @Schema(description = "Tarifa de corte aplicada en modo AUTO", example = "cut-rate-seed-001")
+            String cutRateId,
+            @Schema(description = "Refile por borde (cm) con el que se calculó el modo AUTO", example = "0.50")
+            BigDecimal trimMmSnapshot
     ) {
         static PaperRowResponse from(PaperRow r) {
             return new PaperRowResponse(
@@ -734,7 +778,10 @@ public record ProductionOrderResponse(
                     r.getPaperRemnantId(),
                     r.getRemnantQuantityUsed(),
                     r.getPlantSheetCost(),
-                    r.getTotalPlantPaperValue()
+                    r.getTotalPlantPaperValue(),
+                    r.getLayoutMode() == null ? "MANUAL" : r.getLayoutMode().name(),
+                    r.getCutRateId(),
+                    r.getTrimMmSnapshot()
             );
         }
     }

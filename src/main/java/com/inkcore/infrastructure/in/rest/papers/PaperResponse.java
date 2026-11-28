@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Schema(name = "PaperResponse", description = "Papel del catálogo: material + formato de compra + política de remanentes")
 public record PaperResponse(
@@ -43,9 +44,20 @@ public record PaperResponse(
         @Schema(description = "Fecha de registro", example = "2026-08-04")
         LocalDate creationDate,
         @Schema(description = "Última actualización (sin zona)", example = "2026-08-04T12:00:00")
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        @Schema(description = "Tipo de papel (catálogo paper_types); null en papeles antiguos sin tipo",
+                example = "paper-type-bond")
+        String paperTypeId,
+        @Schema(description = "Nombre del tipo de papel (también si está inactivo)", example = "BOND")
+        String paperTypeName
 ) {
     public static PaperResponse from(Paper paper) {
+        return from(paper, Map.of());
+    }
+
+    /** @param typeNames nombre por id de los tipos de papel de la compañía */
+    public static PaperResponse from(Paper paper, Map<String, String> typeNames) {
+        String typeId = paper.getPaperTypeId();
         return new PaperResponse(
                 paper.getPaperId(),
                 paper.getCompanyId(),
@@ -61,7 +73,9 @@ public record PaperResponse(
                 paper.getMinRemnantUnit(),
                 paper.isState(),
                 paper.getCreationDate(),
-                paper.getUpdatedAt()
+                paper.getUpdatedAt(),
+                typeId,
+                typeId == null ? null : typeNames.get(typeId)
         );
     }
 }

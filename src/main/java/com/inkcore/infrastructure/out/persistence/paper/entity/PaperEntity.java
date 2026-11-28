@@ -66,6 +66,10 @@ public class PaperEntity implements Persistable<String> {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    /** Tipo de papel (FK paper_types). Null en papeles antiguos sin tipo. */
+    @Column(name = "paper_type_id", length = 64)
+    private String paperTypeId;
+
     public PaperEntity() {
     }
 
@@ -203,5 +207,13 @@ public class PaperEntity implements Persistable<String> {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getPaperTypeId() {
+        return paperTypeId;
+    }
+
+    public void setPaperTypeId(String paperTypeId) {
+        this.paperTypeId = paperTypeId;
     }
 }

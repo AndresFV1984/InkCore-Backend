@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -49,7 +50,10 @@ public final class PaperRequests {
                     example = "cm", allowableValues = {"cm", "mm", "in"})
             String minRemnantUnit,
             @Schema(description = "true = activo (default true)", example = "true")
-            Boolean state
+            Boolean state,
+            @Size(max = 64)
+            @Schema(description = "Tipo de papel (catálogo paper_types). Obligatorio al crear.", example = "paper-type-bond")
+            String paperTypeId
     ) {
     }
 
@@ -83,7 +87,10 @@ public final class PaperRequests {
                     example = "cm", allowableValues = {"cm", "mm", "in"})
             String minRemnantUnit,
             @Schema(description = "true = activo, false = inactivo", example = "true")
-            Boolean state
+            Boolean state,
+            @Size(max = 64)
+            @Schema(description = "Tipo de papel (catálogo paper_types). Al editar no se puede quitar si ya estaba asignado.", example = "paper-type-bond")
+            String paperTypeId
     ) {
     }
 

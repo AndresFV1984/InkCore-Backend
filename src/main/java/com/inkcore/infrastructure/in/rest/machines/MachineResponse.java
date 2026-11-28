@@ -54,6 +54,12 @@ public record MachineResponse(
         BigDecimal minSheetWidthMm,
         @Schema(description = "Hoja mínima: alto (mm); opcional.", example = "148")
         BigDecimal minSheetHeightMm,
+        @Schema(description = "Pinza (mm); null = sin configurar.", example = "10")
+        BigDecimal gripperMarginMm,
+        @Schema(description = "Margen lateral (mm); null = sin configurar.", example = "4")
+        BigDecimal sideMarginMm,
+        @Schema(description = "Margen de cola (mm); null = sin configurar.", example = "5")
+        BigDecimal tailMarginMm,
         @Schema(description = "true=preferida de la fase (solo una por machineType)", example = "true")
         boolean preferred,
         @Schema(description = "true=activa, false=inactiva", example = "true")
@@ -83,6 +89,9 @@ public record MachineResponse(
                 machine.getPrintSheetLimits().maxHeightMm(),
                 machine.getPrintSheetLimits().minWidthMm(),
                 machine.getPrintSheetLimits().minHeightMm(),
+                machine.getPrintSheetLimits().gripperMarginMm(),
+                machine.getPrintSheetLimits().sideMarginMm(),
+                machine.getPrintSheetLimits().tailMarginMm(),
                 machine.isPreferred(),
                 machine.isState(),
                 machine.getCreationDate(),

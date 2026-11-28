@@ -284,4 +284,27 @@ class MachineTest {
                 false, true, LocalDateTime.of(2026, 9, 25, 10, 0));
         assertTrue(updated.getPrintSheetLimits().isEmpty());
     }
+
+    @Test
+    void printingMachinesKeepMarginsAndOthersDiscardThem() {
+        PrintSheetLimits withMargins = new PrintSheetLimits(
+                new BigDecimal("520"), new BigDecimal("360"), null, null,
+                new BigDecimal("10"), new BigDecimal("4"), new BigDecimal("5"));
+        PrintSheetLimits kept = create(MachineType.IMPRESION, withMargins).getPrintSheetLimits();
+        assertEquals(new BigDecimal("10.00"), kept.gripperMarginMm());
+        assertEquals(new BigDecimal("4.00"), kept.sideMarginMm());
+        assertEquals(new BigDecimal("5.00"), kept.tailMarginMm());
+
+        PrintSheetLimits dropped = create(MachineType.CORTE_PAPEL, withMargins).getPrintSheetLimits();
+        assertEquals(null, dropped.gripperMarginMm());
+        assertEquals(null, dropped.sideMarginMm());
+        assertEquals(null, dropped.tailMarginMm());
+    }
+
+    @Test
+    void rejectsMarginsThatDoNotFitTheMaxSheet() {
+        assertThrows(IllegalArgumentException.class, () -> create(MachineType.IMPRESION, new PrintSheetLimits(
+                new BigDecimal("520"), new BigDecimal("360"), null, null,
+                new BigDecimal("200"), null, new BigDecimal("160"))));
+    }
 }

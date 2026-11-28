@@ -182,6 +182,7 @@ class MachinePreferredGroupUseCaseTest {
                 new BigDecimal("1600"), 0,
                 cpc ? 16 : null, cpc ? new BigDecimal("520") : null,
                 null, null, null, null,
+                null, null, null,
                 preferred, true);
     }
 
@@ -194,6 +195,7 @@ class MachinePreferredGroupUseCaseTest {
                 new BigDecimal("1600"), 0,
                 cpc ? 16 : null, cpc ? new BigDecimal("520") : null,
                 null, null, null, null,
+                null, null, null,
                 preferred, true);
     }
 }

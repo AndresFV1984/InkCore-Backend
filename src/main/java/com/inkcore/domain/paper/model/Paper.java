@@ -34,6 +34,8 @@ public final class Paper {
     private final boolean state;
     private final LocalDate creationDate;
     private final LocalDateTime updatedAt;
+    /** Tipo de papel (catálogo paper_types). Null en papeles antiguos sin tipo asignado. */
+    private final String paperTypeId;
 
     private Paper(
             String paperId,
@@ -50,7 +52,8 @@ public final class Paper {
             String minRemnantUnit,
             boolean state,
             LocalDate creationDate,
-            LocalDateTime updatedAt
+            LocalDateTime updatedAt,
+            String paperTypeId
     ) {
         this.paperId = paperId;
         this.companyId = companyId;
@@ -67,6 +70,7 @@ public final class Paper {
         this.state = state;
         this.creationDate = creationDate;
         this.updatedAt = updatedAt;
+        this.paperTypeId = paperTypeId;
     }
 
     public static Paper createNew(
@@ -114,7 +118,8 @@ public final class Paper {
                 policy.minRemnantUnit(),
                 state,
                 creationDate,
-                updatedAt
+                updatedAt,
+                null
         );
     }
 
@@ -168,8 +173,22 @@ public final class Paper {
                 policy.minRemnantUnit(),
                 state,
                 this.creationDate,
-                updatedAt
+                updatedAt,
+                this.paperTypeId
         );
+    }
+
+    /** Copia con el tipo de papel indicado (null = sin tipo). */
+    public Paper withPaperTypeId(String paperTypeId) {
+        String normalized = paperTypeId == null || paperTypeId.isBlank() ? null : paperTypeId.trim();
+        return new Paper(
+                paperId, companyId, name, grammage, width, height, unit, coated,
+                acceptsRemnants, minRemnantWidth, minRemnantHeight, minRemnantUnit,
+                state, creationDate, updatedAt, normalized);
+    }
+
+    public String getPaperTypeId() {
+        return paperTypeId;
     }
 
     public static Paper reconstitute(
@@ -192,7 +211,7 @@ public final class Paper {
         return new Paper(
                 paperId, companyId, name, grammage, width, height, unit, coated,
                 acceptsRemnants, minRemnantWidth, minRemnantHeight, minRemnantUnit,
-                state, creationDate, updatedAt);
+                state, creationDate, updatedAt, null);
     }
 
     public static String normalizeUnit(String unit) {

@@ -421,7 +421,8 @@ public class ProductionOrderController {
                 new UpdateProductionOrderSpecificationsCommand(
                         request.version(), request.clientId(), request.workName(), request.sellerId(),
                         request.orderDate(), request.requestedQuantity(), request.proposalQuantity1(),
-                        request.proposalQuantity2(), toOperatorCommands(request.operators()), request.operatorUserId()
+                        request.proposalQuantity2(), toOperatorCommands(request.operators()), request.operatorUserId(),
+                        request.finalWidthMm(), request.finalHeightMm()
                 ),
                 authentication
         );
@@ -1313,7 +1314,7 @@ public class ProductionOrderController {
         return new CreateProductionOrderCommand(
                 request.clientId(), request.workName(), request.sellerId(), request.orderDate(),
                 request.requestedQuantity(), request.proposalQuantity1(), request.proposalQuantity2(),
-                request.operatorUserId()
+                request.operatorUserId(), request.finalWidthMm(), request.finalHeightMm()
         );
     }
 
@@ -1339,7 +1340,20 @@ public class ProductionOrderController {
                 p.plateId(), p.colors(), p.plateTypeId(), p.quantity(), p.cavities(),
                 p.sheetWidthCm(), p.sheetHeightCm(), p.printMachineId(), p.surplus(),
                 p.platesCount(), p.detail(), p.observation(), p.manualEntry(), p.plateSupply(),
-                p.plateReplacement(), p.replacementQuantity(), p.plateName(), p.plateSize(), p.platePrice()
+                p.plateReplacement(), p.replacementQuantity(), p.plateName(), p.plateSize(), p.platePrice(),
+                toPlateMountingInput(p.mounting())
+        );
+    }
+
+    private static UpdateProductionOrderPrepressCommand.PlateMountingInput toPlateMountingInput(
+            ProductionOrderRequests.PlateMountingRequest m
+    ) {
+        if (m == null) {
+            return null;
+        }
+        return new UpdateProductionOrderPrepressCommand.PlateMountingInput(
+                m.mountWidthMm(), m.mountHeightMm(), m.bleedMm(), m.pieceGapMm(),
+                m.paperTypeId(), m.paperGrammage(), m.coatedFilter(), m.suggestedPaperId()
         );
     }
 
@@ -1363,7 +1377,7 @@ public class ProductionOrderController {
                 r.missingSheetsQuantity(), r.clientSuppliesPaper(), r.paperId(),
                 r.supplierId(), r.cutLayoutId(), r.paperCutLayoutId(), r.priceRule(),
                 r.isPaperCut(), r.deliveredSheetsByClient(), r.manualGoodSizes(), r.manualSurplus(),
-                r.plannedWastePercentage(), r.paperRemnantId()
+                r.plannedWastePercentage(), r.paperRemnantId(), r.layoutMode()
         );
     }
 

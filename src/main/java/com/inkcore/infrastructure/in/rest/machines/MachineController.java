@@ -274,6 +274,7 @@ public class MachineController {
                 request.setupMinutes(), request.inkZones(), request.usableWidthMm(),
                 request.maxSheetWidthMm(), request.maxSheetHeightMm(),
                 request.minSheetWidthMm(), request.minSheetHeightMm(),
+                request.gripperMarginMm(), request.sideMarginMm(), request.tailMarginMm(),
                 request.preferred(), request.state()
         );
     }
@@ -286,6 +287,7 @@ public class MachineController {
                 request.setupMinutes(), request.inkZones(), request.usableWidthMm(),
                 request.maxSheetWidthMm(), request.maxSheetHeightMm(),
                 request.minSheetWidthMm(), request.minSheetHeightMm(),
+                request.gripperMarginMm(), request.sideMarginMm(), request.tailMarginMm(),
                 request.preferred(), Boolean.TRUE.equals(request.state())
         );
     }

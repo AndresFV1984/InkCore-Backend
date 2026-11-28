@@ -62,6 +62,30 @@ public class ProductionOrderPlateEntity implements Persistable<String> {
     @Column(name = "print_machine_id", length = 64)
     private String printMachineId;
 
+    @Column(name = "mount_width_mm", precision = 10, scale = 2)
+    private BigDecimal mountWidthMm;
+
+    @Column(name = "mount_height_mm", precision = 10, scale = 2)
+    private BigDecimal mountHeightMm;
+
+    @Column(name = "bleed_mm", precision = 10, scale = 2)
+    private BigDecimal bleedMm;
+
+    @Column(name = "piece_gap_mm", precision = 10, scale = 2)
+    private BigDecimal pieceGapMm;
+
+    @Column(name = "mount_paper_type_id", length = 64)
+    private String mountPaperTypeId;
+
+    @Column(name = "mount_paper_grammage", precision = 10, scale = 2)
+    private BigDecimal mountPaperGrammage;
+
+    @Column(name = "mount_coated_filter", length = 8)
+    private String mountCoatedFilter;
+
+    @Column(name = "suggested_paper_id", length = 64)
+    private String suggestedPaperId;
+
     @Column(name = "good_sizes")
     private Integer goodSizes;
 
@@ -220,6 +244,70 @@ public class ProductionOrderPlateEntity implements Persistable<String> {
 
     public void setPrintMachineId(String printMachineId) {
         this.printMachineId = printMachineId;
+    }
+
+    public BigDecimal getMountWidthMm() {
+        return mountWidthMm;
+    }
+
+    public void setMountWidthMm(BigDecimal mountWidthMm) {
+        this.mountWidthMm = mountWidthMm;
+    }
+
+    public BigDecimal getMountHeightMm() {
+        return mountHeightMm;
+    }
+
+    public void setMountHeightMm(BigDecimal mountHeightMm) {
+        this.mountHeightMm = mountHeightMm;
+    }
+
+    public BigDecimal getBleedMm() {
+        return bleedMm;
+    }
+
+    public void setBleedMm(BigDecimal bleedMm) {
+        this.bleedMm = bleedMm;
+    }
+
+    public BigDecimal getPieceGapMm() {
+        return pieceGapMm;
+    }
+
+    public void setPieceGapMm(BigDecimal pieceGapMm) {
+        this.pieceGapMm = pieceGapMm;
+    }
+
+    public String getMountPaperTypeId() {
+        return mountPaperTypeId;
+    }
+
+    public void setMountPaperTypeId(String mountPaperTypeId) {
+        this.mountPaperTypeId = mountPaperTypeId;
+    }
+
+    public BigDecimal getMountPaperGrammage() {
+        return mountPaperGrammage;
+    }
+
+    public void setMountPaperGrammage(BigDecimal mountPaperGrammage) {
+        this.mountPaperGrammage = mountPaperGrammage;
+    }
+
+    public String getMountCoatedFilter() {
+        return mountCoatedFilter;
+    }
+
+    public void setMountCoatedFilter(String mountCoatedFilter) {
+        this.mountCoatedFilter = mountCoatedFilter;
+    }
+
+    public String getSuggestedPaperId() {
+        return suggestedPaperId;
+    }
+
+    public void setSuggestedPaperId(String suggestedPaperId) {
+        this.suggestedPaperId = suggestedPaperId;
     }
 
     public Integer getGoodSizes() {

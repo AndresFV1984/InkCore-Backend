@@ -48,7 +48,47 @@ public record UpdateProductionOrderPrepressCommand(
             Integer replacementQuantity,
             String plateName,
             String plateSize,
-            BigDecimal platePrice
+            BigDecimal platePrice,
+            PlateMountingInput mounting
+    ) {
+        /** Compatibilidad: registro sin datos del asistente de montaje. */
+        public PlateInput(
+                String plateId,
+                String colors,
+                String plateTypeId,
+                Integer quantity,
+                Integer cavities,
+                BigDecimal sheetWidthCm,
+                BigDecimal sheetHeightCm,
+                String printMachineId,
+                Integer surplus,
+                Integer platesCount,
+                String detail,
+                String observation,
+                Boolean manualEntry,
+                String plateSupply,
+                Boolean plateReplacement,
+                Integer replacementQuantity,
+                String plateName,
+                String plateSize,
+                BigDecimal platePrice
+        ) {
+            this(plateId, colors, plateTypeId, quantity, cavities, sheetWidthCm, sheetHeightCm, printMachineId,
+                    surplus, platesCount, detail, observation, manualEntry, plateSupply, plateReplacement,
+                    replacementQuantity, plateName, plateSize, platePrice, null);
+        }
+    }
+
+    /** Datos del asistente de montaje (opcionales); {@code coatedFilter}: ALL, YES o NO. */
+    public record PlateMountingInput(
+            BigDecimal mountWidthMm,
+            BigDecimal mountHeightMm,
+            BigDecimal bleedMm,
+            BigDecimal pieceGapMm,
+            String paperTypeId,
+            BigDecimal paperGrammage,
+            String coatedFilter,
+            String suggestedPaperId
     ) {
     }
 }

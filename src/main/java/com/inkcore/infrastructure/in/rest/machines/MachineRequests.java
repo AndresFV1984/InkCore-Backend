@@ -84,6 +84,17 @@ public final class MachineRequests {
             @Positive
             @Schema(description = "Hoja mínima: alto (mm), opcional; va junto con minSheetWidthMm.", example = "148")
             BigDecimal minSheetHeightMm,
+            @PositiveOrZero
+            @Schema(description = "Pinza (mm): franja de un borde largo por donde la máquina toma el papel; allí no se imprime. "
+                    + "Opcional; null = sin configurar.", example = "10")
+            BigDecimal gripperMarginMm,
+            @PositiveOrZero
+            @Schema(description = "Margen lateral (mm): franja sin imprimir a cada lado. Opcional.", example = "4")
+            BigDecimal sideMarginMm,
+            @PositiveOrZero
+            @Schema(description = "Margen de cola (mm): franja sin imprimir en el borde opuesto a la pinza. Opcional.",
+                    example = "5")
+            BigDecimal tailMarginMm,
             @Schema(description = "true=preferida de la fase (solo una por machineType). "
                     + "Si se omite y no hay preferida del tipo, queda true.",
                     example = "true")
@@ -163,6 +174,17 @@ public final class MachineRequests {
             @Positive
             @Schema(description = "Hoja mínima: alto (mm), opcional; va junto con minSheetWidthMm. Omitirla la borra.", example = "148")
             BigDecimal minSheetHeightMm,
+            @PositiveOrZero
+            @Schema(description = "Pinza (mm): franja de un borde largo por donde la máquina toma el papel; allí no se imprime. "
+                    + "Opcional; null = sin configurar. Omitirlo lo borra.", example = "10")
+            BigDecimal gripperMarginMm,
+            @PositiveOrZero
+            @Schema(description = "Margen lateral (mm): franja sin imprimir a cada lado. Opcional. Omitirlo lo borra.", example = "4")
+            BigDecimal sideMarginMm,
+            @PositiveOrZero
+            @Schema(description = "Margen de cola (mm): franja sin imprimir en el borde opuesto a la pinza. Opcional. Omitirlo lo borra.",
+                    example = "5")
+            BigDecimal tailMarginMm,
             @Schema(description = "true=preferida de la fase. Si se omite, conserva el valor actual "
                     + "(salvo cambio de machineType o state=false).",
                     example = "true")

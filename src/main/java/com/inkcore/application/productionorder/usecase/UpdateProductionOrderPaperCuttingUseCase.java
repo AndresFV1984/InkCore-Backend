@@ -16,6 +16,7 @@ import com.inkcore.domain.paper.service.PaperCostCalculator;
 import com.inkcore.domain.productionorder.exception.ProductionOrderBusinessRuleException;
 import com.inkcore.domain.productionorder.model.DiscountType;
 import com.inkcore.domain.productionorder.model.PaperRow;
+import com.inkcore.domain.productionorder.model.PaperRowLayoutMode;
 import com.inkcore.domain.productionorder.model.Plate;
 import com.inkcore.domain.productionorder.model.ProductionOrder;
 import com.inkcore.domain.productionorder.model.ProductionOrderStage;
@@ -49,6 +50,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
     private final ProductionOrderCostingCoordinator costing;
     private final PaperRemnantStockSync remnantStockSync;
     private final PaperRemnantRepositoryPort remnantRepository;
+    private final PaperRowAutoLayoutApplier autoLayoutApplier;
 
     public UpdateProductionOrderPaperCuttingUseCase(
             ProductionOrderSupport support,
@@ -62,7 +64,8 @@ public class UpdateProductionOrderPaperCuttingUseCase {
             PaperPricingSettings pricingSettings,
             ProductionOrderCostingCoordinator costing,
             PaperRemnantStockSync remnantStockSync,
-            PaperRemnantRepositoryPort remnantRepository
+            PaperRemnantRepositoryPort remnantRepository,
+            PaperRowAutoLayoutApplier autoLayoutApplier
     ) {
         this.support = support;
         this.operatorsApplier = operatorsApplier;
@@ -76,6 +79,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         this.costing = costing;
         this.remnantStockSync = remnantStockSync;
         this.remnantRepository = remnantRepository;
+        this.autoLayoutApplier = autoLayoutApplier;
     }
 
     @Transactional
@@ -278,7 +282,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         boolean clientPaper = row.isClientSuppliesPaper();
         Integer goodSizes = resolveGoodSizes(plate, row);
 
-        snapshotPaperAndCut(companyId, row, input, goodSizes);
+        snapshotPaperAndCut(companyId, plate, row, input, goodSizes);
 
         if (clientPaper && Boolean.TRUE.equals(row.getPaperCut()) && !row.isMissingSupply()) {
             Integer sheets = row.getDeliveredSheetsByClient();
@@ -397,6 +401,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
 
     private void snapshotPaperAndCut(
             String companyId,
+            Plate plate,
             PaperRow row,
             UpdateProductionOrderPaperCuttingCommand.PaperRowInput input,
             Integer goodSizes
@@ -418,7 +423,12 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         row.setCoated(paper.isCoated());
         row.setCoatedSnapshot(paper.isCoated());
 
-        applyCutLayoutSnapshot(companyId, paper.getPaperId(), row, input);
+        if (PaperRowLayoutMode.fromApiValue(input.layoutMode()) == PaperRowLayoutMode.AUTO) {
+            autoLayoutApplier.apply(companyId, paper, plate, row);
+        } else {
+            row.setLayoutMode(PaperRowLayoutMode.MANUAL);
+            applyCutLayoutSnapshot(companyId, paper.getPaperId(), row, input);
+        }
 
         List<PaperSupplierPrice> prices = paperPriceRepository.findByPaperId(companyId, paper.getPaperId());
         applyPriceSnapshot(companyId, row, input, prices, goodSizes);

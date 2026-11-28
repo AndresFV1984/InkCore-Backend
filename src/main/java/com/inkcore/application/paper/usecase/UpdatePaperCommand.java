@@ -13,6 +13,8 @@ public record UpdatePaperCommand(
         BigDecimal minRemnantWidth,
         BigDecimal minRemnantHeight,
         String minRemnantUnit,
-        Boolean state
+        Boolean state,
+        /** Tipo de papel (catálogo paper_types). */
+        String paperTypeId
 ) {
 }

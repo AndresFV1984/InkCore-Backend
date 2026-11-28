@@ -35,6 +35,9 @@ public final class ProductionOrder {
     private int requestedQuantity;
     private Integer proposalQuantity1;
     private Integer proposalQuantity2;
+    /** Medida final de la pieza (mm), sin sangrado. Null en órdenes antiguas. */
+    private java.math.BigDecimal finalWidthMm;
+    private java.math.BigDecimal finalHeightMm;
     private LocalDateTime specificationsCompletedAt;
 
     private LocalDateTime cuttingCompletedAt;
@@ -329,6 +332,34 @@ public final class ProductionOrder {
 
     public void setOrderDate(LocalDate orderDate) {
         this.orderDate = orderDate;
+    }
+
+    /**
+     * Aplica la medida final de la pieza con las reglas de {@link PieceFinalSize}.
+     *
+     * @param newOrder true al crear la orden (la medida es obligatoria)
+     */
+    public void applyFinalPieceSize(java.math.BigDecimal widthMm, java.math.BigDecimal heightMm, boolean newOrder) {
+        PieceFinalSize size = PieceFinalSize.resolve(
+                widthMm, heightMm, newOrder, PieceFinalSize.ofNullable(finalWidthMm, finalHeightMm));
+        this.finalWidthMm = size == null ? null : size.widthMm();
+        this.finalHeightMm = size == null ? null : size.heightMm();
+    }
+
+    public java.math.BigDecimal getFinalWidthMm() {
+        return finalWidthMm;
+    }
+
+    public void setFinalWidthMm(java.math.BigDecimal finalWidthMm) {
+        this.finalWidthMm = finalWidthMm;
+    }
+
+    public java.math.BigDecimal getFinalHeightMm() {
+        return finalHeightMm;
+    }
+
+    public void setFinalHeightMm(java.math.BigDecimal finalHeightMm) {
+        this.finalHeightMm = finalHeightMm;
     }
 
     public int getRequestedQuantity() {

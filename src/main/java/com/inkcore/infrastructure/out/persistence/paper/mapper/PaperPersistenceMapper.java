@@ -40,6 +40,7 @@ public class PaperPersistenceMapper {
         entity.setState(paper.isState());
         entity.setCreationDate(paper.getCreationDate());
         entity.setUpdatedAt(paper.getUpdatedAt());
+        entity.setPaperTypeId(paper.getPaperTypeId());
     }
 
     public Paper toPaperDomain(PaperEntity entity) {
@@ -59,7 +60,7 @@ public class PaperPersistenceMapper {
                 entity.isState(),
                 entity.getCreationDate(),
                 entity.getUpdatedAt()
-        );
+        ).withPaperTypeId(entity.getPaperTypeId());
     }
 
     public PaperSupplierPriceEntity toNewPriceEntity(PaperSupplierPrice price) {

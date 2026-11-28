@@ -4,6 +4,10 @@ import com.inkcore.application.paper.usecase.PaperPricingSettings;
 import com.inkcore.application.shared.AuthenticatedCompanyResolver;
 import com.inkcore.domain.cutlayout.model.CutLayout;
 import com.inkcore.domain.cutlayout.ports.out.CutLayoutRepositoryPort;
+import com.inkcore.domain.companysettings.ports.out.CompanySettingsRepositoryPort;
+import com.inkcore.domain.cutrate.model.CutRate;
+import com.inkcore.domain.cutrate.ports.out.CutRateRepositoryPort;
+import com.inkcore.domain.productionorder.model.PaperRowLayoutMode;
 import com.inkcore.domain.paper.model.Paper;
 import com.inkcore.domain.paper.model.PaperCutLayout;
 import com.inkcore.domain.paper.model.PaperRemnant;
@@ -60,6 +64,8 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
     @Mock ProductionOrderCostingCoordinator costing;
     @Mock PaperRemnantStockSync remnantStockSync;
     @Mock PaperRemnantRepositoryPort remnantRepository;
+    @Mock CutRateRepositoryPort cutRateRepository;
+    @Mock CompanySettingsRepositoryPort companySettingsRepository;
 
     private UpdateProductionOrderPaperCuttingUseCase useCase;
 
@@ -85,8 +91,116 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
                 new PaperPricingSettings(30, new BigDecimal("19"), true),
                 costing,
                 remnantStockSync,
-                remnantRepository
+                remnantRepository,
+                new PaperRowAutoLayoutApplier(cutRateRepository, companySettingsRepository)
         );
+    }
+
+    @Test
+    void execute_autoLayout_calculatesSizesPerSheetAndTakesCutRate() {
+        var auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
+        when(companyResolver.resolveCompanyId(auth)).thenReturn("company-1");
+        when(companyResolver.resolveUserId(auth)).thenReturn("user-1");
+        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean()))
+                .thenReturn(new BigDecimal("2.00"));
+        when(costing.settingsFor("company-1")).thenReturn(CompanyWasteSettings.initialSuggestion("company-1"));
+        when(costing.afterCutting(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductionOrder order = baseOrder();
+        order.getPlates().get(0).setSheetWidthCm(new BigDecimal("35"));
+        order.getPlates().get(0).setSheetHeightCm(new BigDecimal("50"));
+        when(repository.findById("order-1")).thenReturn(Optional.of(order));
+        when(repository.save(any(ProductionOrder.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        stubPaperCatalog("papel-1", "Bond", false, "sup-1", new BigDecimal("900"), true);
+        when(companySettingsRepository.findByCompanyId("company-1")).thenReturn(Optional.empty());
+        when(cutRateRepository.findAllByCompanyId("company-1")).thenReturn(List.of(
+                CutRate.reconstitute("rate-1", "company-1", "Corte 1 a 2", 1, 2,
+                        new BigDecimal("8000.00"), true, LocalDate.of(2026, 1, 1)),
+                CutRate.reconstitute("rate-2", "company-1", "Corte 3 a 4", 3, 4,
+                        new BigDecimal("10000.00"), true, LocalDate.of(2026, 1, 1))
+        ));
+
+        useCase.execute(
+                "order-1",
+                command(List.of(autoRow(false, null))),
+                auth
+        );
+
+        ArgumentCaptor<ProductionOrder> captor = ArgumentCaptor.forClass(ProductionOrder.class);
+        verify(repository).save(captor.capture());
+        PaperRow saved = captor.getValue().getPaperRows().get(0);
+        assertEquals(PaperRowLayoutMode.AUTO, saved.getLayoutMode());
+        assertEquals(4, saved.getPiecesPerSheet());
+        assertEquals("rate-2", saved.getCutRateId());
+        assertEquals(0, new BigDecimal("10000.00").compareTo(saved.getCutValue()));
+        assertEquals("35x50cm", saved.getCutLayoutSize());
+        assertEquals(null, saved.getCutLayoutId());
+        assertEquals(0, BigDecimal.ZERO.compareTo(saved.getTrimMmSnapshot()));
+        // 250 tamaños buenos ÷ 4 = 63 pliegos netos (+ merma); corte = pliegos × (10000 ÷ 500 de empaque)
+        assertTrue(saved.getCalculatedSheetsCount() >= 63);
+        assertEquals(0, new BigDecimal(saved.getCalculatedSheetsCount() * 20).compareTo(saved.getTotalCutValue()));
+    }
+
+    @Test
+    void execute_autoLayout_withoutMatchingRate_rejectsWhenCutIsCharged() {
+        var auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
+        when(companyResolver.resolveCompanyId(auth)).thenReturn("company-1");
+        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean()))
+                .thenReturn(BigDecimal.ZERO);
+
+        ProductionOrder order = baseOrder();
+        order.getPlates().get(0).setSheetWidthCm(new BigDecimal("35"));
+        order.getPlates().get(0).setSheetHeightCm(new BigDecimal("50"));
+        when(repository.findById("order-1")).thenReturn(Optional.of(order));
+
+        stubPaperCatalogWithoutPrices("papel-1");
+        when(companySettingsRepository.findByCompanyId("company-1")).thenReturn(Optional.empty());
+        when(cutRateRepository.findAllByCompanyId("company-1")).thenReturn(List.of());
+
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.inkcore.domain.productionorder.exception.ProductionOrderBusinessRuleException.class,
+                () -> useCase.execute("order-1", command(List.of(autoRow(false, null))), auth)
+        );
+        assertTrue(ex.getMessage().contains("4 tamaños por pliego"));
+    }
+
+    @Test
+    void execute_autoLayout_withoutSheetSizeInPrepress_rejects() {
+        var auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
+        when(companyResolver.resolveCompanyId(auth)).thenReturn("company-1");
+        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean()))
+                .thenReturn(BigDecimal.ZERO);
+        when(repository.findById("order-1")).thenReturn(Optional.of(baseOrder()));
+        stubPaperCatalogWithoutPrices("papel-1");
+
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.inkcore.domain.productionorder.exception.ProductionOrderBusinessRuleException.class,
+                () -> useCase.execute("order-1", command(List.of(autoRow(false, null))), auth)
+        );
+        assertTrue(ex.getMessage().contains("tamaño hoja"));
+    }
+
+    private static UpdateProductionOrderPaperCuttingCommand.PaperRowInput autoRow(
+            boolean clientSuppliesPaper,
+            Boolean isPaperCut
+    ) {
+        return new UpdateProductionOrderPaperCuttingCommand.PaperRowInput(
+                null, "plate-srv-1", null, "plate-srv-1",
+                false, null, clientSuppliesPaper,
+                "papel-1", "sup-1", null, null, null,
+                isPaperCut, null, null, null, null, null, "AUTO"
+        );
+    }
+
+    private void stubPaperCatalogWithoutPrices(String paperId) {
+        Paper paper = Paper.reconstitute(
+                paperId, "company-1", "Bond", new BigDecimal("75"),
+                new BigDecimal("70"), new BigDecimal("100"), "cm",
+                false, false, null, null, null, true,
+                LocalDate.of(2026, 1, 1), LocalDateTime.of(2026, 1, 1, 0, 0)
+        );
+        when(paperRepository.findById(paperId)).thenReturn(Optional.of(paper));
     }
 
     @Test

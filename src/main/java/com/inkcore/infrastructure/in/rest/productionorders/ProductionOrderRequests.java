@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import jakarta.validation.constraints.DecimalMin;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -168,7 +169,15 @@ public final class ProductionOrderRequests {
             @Schema(description = "Cantidad propuesta 2", example = "2000")
             Integer proposalQuantity2,
             @Schema(description = "Operador opcional de la etapa PREPRESS (legacy)", example = "operator-seed-001")
-            String operatorUserId
+            String operatorUserId,
+            @Schema(description = "Ancho final de la pieza terminada (mm), sin sangrado. Obligatorio al crear.",
+                    example = "215.50", requiredMode = Schema.RequiredMode.REQUIRED)
+            @DecimalMin(value = "0.01", message = "El ancho final de la pieza debe ser mayor que 0")
+            BigDecimal finalWidthMm,
+            @Schema(description = "Alto final de la pieza terminada (mm), sin sangrado. Obligatorio al crear.",
+                    example = "280.00", requiredMode = Schema.RequiredMode.REQUIRED)
+            @DecimalMin(value = "0.01", message = "El alto final de la pieza debe ser mayor que 0")
+            BigDecimal finalHeightMm
     ) {
     }
 
@@ -190,7 +199,14 @@ public final class ProductionOrderRequests {
             @Schema(description = "Set completo de responsables. Omitir = no tocar; [] = clear.")
             @Valid List<OperatorRequest> operators,
             @Schema(description = "Legacy: upsert PREPRESS solo si operators está ausente")
-            String operatorUserId
+            String operatorUserId,
+            @Schema(description = "Ancho final de la pieza (mm). Órdenes antiguas pueden omitirlo; una vez definido solo se cambia.",
+                    example = "215.50")
+            @DecimalMin(value = "0.01", message = "El ancho final de la pieza debe ser mayor que 0")
+            BigDecimal finalWidthMm,
+            @Schema(description = "Alto final de la pieza (mm). Si se envía uno, se exige el otro.", example = "280.00")
+            @DecimalMin(value = "0.01", message = "El alto final de la pieza debe ser mayor que 0")
+            BigDecimal finalHeightMm
     ) {
     }
 
@@ -333,7 +349,44 @@ public final class ProductionOrderRequests {
             Integer replacementQuantity,
             String plateName,
             String plateSize,
-            BigDecimal platePrice
+            BigDecimal platePrice,
+            @Schema(description = "Datos del asistente de montaje. Solo se envía al aplicar una sugerencia; "
+                    + "null en registros manuales y antiguos.")
+            PlateMountingRequest mounting
+    ) {
+        /** Compatibilidad: registro sin datos del asistente de montaje. */
+        public PlateRequest(
+                String plateId, String colors, String plateTypeId, Integer quantity, Integer cavities,
+                BigDecimal sheetWidthCm, BigDecimal sheetHeightCm, String printMachineId, Integer surplus,
+                Integer platesCount, String detail, String observation, Boolean manualEntry, String plateSupply,
+                Boolean plateReplacement, Integer replacementQuantity, String plateName, String plateSize,
+                BigDecimal platePrice
+        ) {
+            this(plateId, colors, plateTypeId, quantity, cavities, sheetWidthCm, sheetHeightCm, printMachineId,
+                    surplus, platesCount, detail, observation, manualEntry, plateSupply, plateReplacement,
+                    replacementQuantity, plateName, plateSize, platePrice, null);
+        }
+    }
+
+    @Schema(name = "ProductionOrderPlateMountingRequest",
+            description = "Asistente de montaje del registro de planchas (todos opcionales).")
+    public record PlateMountingRequest(
+            @Schema(description = "Ancho a montar (mm), sin sangrado", example = "140")
+            BigDecimal mountWidthMm,
+            @Schema(description = "Alto a montar (mm), sin sangrado", example = "215")
+            BigDecimal mountHeightMm,
+            @Schema(description = "Sangrado por lado (mm)", example = "3")
+            BigDecimal bleedMm,
+            @Schema(description = "Separación entre piezas (mm)", example = "0")
+            BigDecimal pieceGapMm,
+            @Schema(description = "Tipo de papel (catálogo paper_types)")
+            String paperTypeId,
+            @Schema(example = "150")
+            BigDecimal paperGrammage,
+            @Schema(allowableValues = {"ALL", "YES", "NO"}, example = "ALL")
+            String coatedFilter,
+            @Schema(description = "Papel sugerido (catálogo papers)")
+            String suggestedPaperId
     ) {
     }
 
@@ -402,7 +455,12 @@ public final class ProductionOrderRequests {
             @Schema(description = "Remanente del mismo papel usado como origen del corte. "
                     + "Al guardar se descuenta calculatedSheetsCount de quantity_available; al anular la OP se devuelve.",
                     example = "paper-remnant-seed-001")
-            String paperRemnantId
+            String paperRemnantId,
+            @Schema(description = "MANUAL (default) = usa el despiece enviado en cutLayoutId/paperCutLayoutId. "
+                    + "AUTO = calcula los tamaños por pliego con el formato del papel y el tamaño hoja de la plancha "
+                    + "(Preprensa), descuenta el refile de Configuración y toma el valor corte de Tarifas de corte.",
+                    allowableValues = {"MANUAL", "AUTO"}, example = "AUTO")
+            String layoutMode
     ) {
     }
 

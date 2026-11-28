@@ -238,13 +238,14 @@ public final class Machine {
         );
     }
 
-    /** Los límites de hoja solo aplican a máquinas de impresión; en otros tipos se descartan. */
+    /** Los límites de hoja y los márgenes solo aplican a máquinas de impresión; en otros tipos se descartan. */
     private static PrintSheetLimits normalizePrintSheetLimits(MachineType type, PrintSheetLimits limits) {
         if (!type.isPrinting() || limits == null) {
             return PrintSheetLimits.NONE;
         }
         return PrintSheetLimits.of(
-                limits.maxWidthMm(), limits.maxHeightMm(), limits.minWidthMm(), limits.minHeightMm());
+                limits.maxWidthMm(), limits.maxHeightMm(), limits.minWidthMm(), limits.minHeightMm(),
+                limits.gripperMarginMm(), limits.sideMarginMm(), limits.tailMarginMm());
     }
 
     private static CpcGeometry normalizeCpcGeometry(

@@ -46,6 +46,12 @@ public final class PaperRow {
     private String cutLayoutSize;
     private Integer piecesPerSheet;
     private BigDecimal cutValue;
+    /** Origen de piezas por pliego y valor corte: MANUAL (despiece) o AUTO (cálculo + tarifa de corte). */
+    private PaperRowLayoutMode layoutMode = PaperRowLayoutMode.MANUAL;
+    /** Tarifa de corte aplicada en modo AUTO (FK cut_rates). */
+    private String cutRateId;
+    /** Refile por borde (cm) con el que se calculó el modo AUTO. */
+    private BigDecimal trimMmSnapshot;
 
     private Boolean paperCut;
     private Integer deliveredSheetsByClient;
@@ -407,6 +413,30 @@ public final class PaperRow {
 
     public void setTotalPlantPaperValue(BigDecimal totalPlantPaperValue) {
         this.totalPlantPaperValue = totalPlantPaperValue;
+    }
+
+    public PaperRowLayoutMode getLayoutMode() {
+        return layoutMode;
+    }
+
+    public void setLayoutMode(PaperRowLayoutMode layoutMode) {
+        this.layoutMode = layoutMode == null ? PaperRowLayoutMode.MANUAL : layoutMode;
+    }
+
+    public String getCutRateId() {
+        return cutRateId;
+    }
+
+    public void setCutRateId(String cutRateId) {
+        this.cutRateId = cutRateId;
+    }
+
+    public BigDecimal getTrimMmSnapshot() {
+        return trimMmSnapshot;
+    }
+
+    public void setTrimMmSnapshot(BigDecimal trimMmSnapshot) {
+        this.trimMmSnapshot = trimMmSnapshot;
     }
 
     @Override

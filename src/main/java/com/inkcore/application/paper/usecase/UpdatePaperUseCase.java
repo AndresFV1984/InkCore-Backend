@@ -17,11 +17,18 @@ public class UpdatePaperUseCase {
 
     private final PaperRepositoryPort paperRepository;
     private final PaperSupport support;
+    private final PaperTypeAssignment paperTypeAssignment;
     private final Clock clock;
 
-    public UpdatePaperUseCase(PaperRepositoryPort paperRepository, PaperSupport support, Clock clock) {
+    public UpdatePaperUseCase(
+            PaperRepositoryPort paperRepository,
+            PaperSupport support,
+            PaperTypeAssignment paperTypeAssignment,
+            Clock clock
+    ) {
         this.paperRepository = paperRepository;
         this.support = support;
+        this.paperTypeAssignment = paperTypeAssignment;
         this.clock = clock;
     }
 
@@ -32,6 +39,8 @@ public class UpdatePaperUseCase {
                 .orElseThrow(() -> new ResourceNotFoundException("PAPER_NOT_FOUND", "Papel no encontrado"));
         support.requireSameCompany(existing.getCompanyId(), companyId);
         String name = requireName(command.name());
+        String paperTypeId = paperTypeAssignment.forUpdate(
+                companyId, command.paperTypeId(), existing.getPaperTypeId());
         String unit = Paper.normalizeUnit(command.unit() == null ? existing.getUnit() : command.unit());
         var width = command.width() == null ? existing.getWidth() : command.width();
         var height = command.height() == null ? existing.getHeight() : command.height();
@@ -52,7 +61,7 @@ public class UpdatePaperUseCase {
                 command.minRemnantUnit(),
                 Objects.requireNonNullElse(command.state(), existing.isState()),
                 LocalDateTime.now(clock)
-        );
+        ).withPaperTypeId(paperTypeId);
         return paperRepository.save(updated);
     }
 

@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS indicolors.production_orders (
     proposal_quantity_1              INTEGER,
     proposal_quantity_2              INTEGER,
     specifications_completed_at      TIMESTAMP WITHOUT TIME ZONE,
+    -- Medida final de la pieza terminada (mm), sin sangrado
+    final_width_mm                   NUMERIC(10,2),
+    final_height_mm                  NUMERIC(10,2),
 
     -- Progreso de pasos que no tienen tabla 1:1 propia
     cutting_completed_at             TIMESTAMP WITHOUT TIME ZONE,
@@ -47,6 +50,12 @@ CREATE TABLE IF NOT EXISTS indicolors.production_orders (
     CONSTRAINT production_orders_seller_fk FOREIGN KEY (seller_id) REFERENCES indicolors.sellers (seller_id),
     CONSTRAINT production_orders_requested_quantity_check CHECK (requested_quantity > 0),
     CONSTRAINT production_orders_priority_rank_check CHECK (priority_rank > 0),
+    CONSTRAINT production_orders_final_size_check CHECK (
+        -- Ambos o ninguno (órdenes antiguas sin medida).
+        ((final_width_mm IS NULL) = (final_height_mm IS NULL))
+        AND (final_width_mm IS NULL OR final_width_mm > 0)
+        AND (final_height_mm IS NULL OR final_height_mm > 0)
+    ),
     CONSTRAINT production_orders_status_check CHECK (status IN (
         'PENDING',
         'PAUSED',
@@ -84,6 +93,8 @@ COMMENT ON COLUMN indicolors.production_orders.requested_quantity IS 'Cantidad s
 COMMENT ON COLUMN indicolors.production_orders.proposal_quantity_1 IS 'Cantidad alterna de propuesta 1 para comparativo de costeo (opcional)';
 COMMENT ON COLUMN indicolors.production_orders.proposal_quantity_2 IS 'Cantidad alterna de propuesta 2 para comparativo de costeo (opcional)';
 COMMENT ON COLUMN indicolors.production_orders.specifications_completed_at IS 'Fecha/hora en que se completó el paso de Especificaciones';
+COMMENT ON COLUMN indicolors.production_orders.final_width_mm IS 'Especificaciones: ancho final de la pieza terminada (mm), sin sangrado. NULL en órdenes antiguas';
+COMMENT ON COLUMN indicolors.production_orders.final_height_mm IS 'Especificaciones: alto final de la pieza terminada (mm), sin sangrado. NULL en órdenes antiguas';
 COMMENT ON COLUMN indicolors.production_orders.cutting_completed_at IS 'Fecha/hora en que se completó el paso de Corte de papel';
 COMMENT ON COLUMN indicolors.production_orders.printing_completed_at IS 'Fecha/hora en que se completó el paso de Impresión';
 COMMENT ON COLUMN indicolors.production_orders.finished_products_completed_at IS 'Fecha/hora en que se completó el paso de Terminados';

@@ -50,6 +50,12 @@ public class ProductionOrderEntity {
     @Column(name = "requested_quantity", nullable = false)
     private int requestedQuantity;
 
+    @Column(name = "final_width_mm", precision = 10, scale = 2)
+    private java.math.BigDecimal finalWidthMm;
+
+    @Column(name = "final_height_mm", precision = 10, scale = 2)
+    private java.math.BigDecimal finalHeightMm;
+
     @Column(name = "proposal_quantity_1")
     private Integer proposalQuantity1;
 
@@ -166,6 +172,22 @@ public class ProductionOrderEntity {
 
     public void setOrderDate(LocalDate orderDate) {
         this.orderDate = orderDate;
+    }
+
+    public java.math.BigDecimal getFinalWidthMm() {
+        return finalWidthMm;
+    }
+
+    public void setFinalWidthMm(java.math.BigDecimal finalWidthMm) {
+        this.finalWidthMm = finalWidthMm;
+    }
+
+    public java.math.BigDecimal getFinalHeightMm() {
+        return finalHeightMm;
+    }
+
+    public void setFinalHeightMm(java.math.BigDecimal finalHeightMm) {
+        this.finalHeightMm = finalHeightMm;
     }
 
     public int getRequestedQuantity() {

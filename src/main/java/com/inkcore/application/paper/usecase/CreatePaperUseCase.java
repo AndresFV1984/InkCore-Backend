@@ -17,11 +17,18 @@ public class CreatePaperUseCase {
 
     private final PaperRepositoryPort paperRepository;
     private final PaperSupport support;
+    private final PaperTypeAssignment paperTypeAssignment;
     private final Clock clock;
 
-    public CreatePaperUseCase(PaperRepositoryPort paperRepository, PaperSupport support, Clock clock) {
+    public CreatePaperUseCase(
+            PaperRepositoryPort paperRepository,
+            PaperSupport support,
+            PaperTypeAssignment paperTypeAssignment,
+            Clock clock
+    ) {
         this.paperRepository = paperRepository;
         this.support = support;
+        this.paperTypeAssignment = paperTypeAssignment;
         this.clock = clock;
     }
 
@@ -29,6 +36,7 @@ public class CreatePaperUseCase {
     public Paper execute(CreatePaperCommand command, Authentication authentication) {
         String companyId = support.companyId(authentication);
         String name = requireName(command.name());
+        String paperTypeId = paperTypeAssignment.forCreate(companyId, command.paperTypeId());
         String unit = Paper.normalizeUnit(command.unit());
         if (paperRepository.existsDuplicate(
                 companyId, name, command.grammage(), command.width(), command.height(), unit)) {
@@ -49,7 +57,7 @@ public class CreatePaperUseCase {
                 Objects.requireNonNullElse(command.state(), true),
                 LocalDate.now(clock),
                 LocalDateTime.now(clock)
-        );
+        ).withPaperTypeId(paperTypeId);
         return paperRepository.save(paper);
     }
 
