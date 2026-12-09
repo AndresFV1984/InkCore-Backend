@@ -734,8 +734,12 @@ public record ProductionOrderResponse(
             String layoutMode,
             @Schema(description = "Tarifa de corte aplicada en modo AUTO", example = "cut-rate-seed-001")
             String cutRateId,
-            @Schema(description = "Refile por borde (cm) con el que se calculó el modo AUTO", example = "0.50")
-            BigDecimal trimMmSnapshot
+            @Schema(description = "Refile por borde (mm) con el que se calculó el modo AUTO", example = "5.00")
+            BigDecimal trimMmSnapshot,
+            @Schema(description = "Tipo de papel usado para la tarifa de corte (null = Todos los tipos)")
+            String cutPaperTypeId,
+            @Schema(description = "Desglose del cobro de corte por tramos (modo AUTO)")
+            java.util.Map<String, Object> cutBreakdown
     ) {
         static PaperRowResponse from(PaperRow r) {
             return new PaperRowResponse(
@@ -781,7 +785,9 @@ public record ProductionOrderResponse(
                     r.getTotalPlantPaperValue(),
                     r.getLayoutMode() == null ? "MANUAL" : r.getLayoutMode().name(),
                     r.getCutRateId(),
-                    r.getTrimMmSnapshot()
+                    r.getTrimMmSnapshot(),
+                    r.getCutPaperTypeId(),
+                    r.getCutBreakdown()
             );
         }
     }

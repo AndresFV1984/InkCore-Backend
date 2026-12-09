@@ -282,15 +282,31 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         boolean clientPaper = row.isClientSuppliesPaper();
         Integer goodSizes = resolveGoodSizes(plate, row);
 
-        snapshotPaperAndCut(companyId, plate, row, input, goodSizes);
+        AutoCut autoCut = snapshotPaperAndCut(companyId, plate, row, input, goodSizes);
+        if (autoCut != null && autoCut.cutRequired() && (row.getPackageUnit() == null || row.getPackageUnit() <= 0)) {
+            // Papel sin precio de proveedor activo: usar el empaque y el tipo guardados en el registro.
+            order.getPaperRows().stream()
+                    .filter(saved -> saved.getPaperRowId() != null && saved.getPaperRowId().equals(row.getPaperRowId()))
+                    .findFirst()
+                    .ifPresent(saved -> {
+                        row.setPackageUnit(saved.getPackageUnit());
+                        if (autoCut.paperTypeId() == null && saved.getCutPaperTypeId() != null) {
+                            row.setCutPaperTypeId(saved.getCutPaperTypeId());
+                        }
+                    });
+        }
+        String autoPaperTypeId = autoCut == null ? null
+                : autoCut.paperTypeId() != null ? autoCut.paperTypeId() : row.getCutPaperTypeId();
 
         if (clientPaper && Boolean.TRUE.equals(row.getPaperCut()) && !row.isMissingSupply()) {
             Integer sheets = row.getDeliveredSheetsByClient();
             row.setCalculatedSheetsCount(sheets);
             row.setTotalPaperValue(BigDecimal.ZERO);
             row.setTotalCutValue(BigDecimal.ZERO);
+            row.setCutBreakdown(null);
             return;
         }
+        boolean tieredCut = autoCut != null && autoCut.cutRequired();
 
         if (row.getPaperId() == null
                 || row.getPiecesPerSheet() == null
@@ -303,7 +319,9 @@ public class UpdateProductionOrderPaperCuttingUseCase {
 
         CompanyWasteSettings wasteSettings = costing.settingsFor(companyId);
         boolean chargePaper = !(clientPaper && !row.isMissingSupply());
-        BigDecimal effectiveCutValue = resolveCutValuePerSheet(row.getCutValue(), row.getPackageUnit());
+        BigDecimal effectiveCutValue = tieredCut
+                ? BigDecimal.ZERO
+                : resolveCutValuePerSheet(row.getCutValue(), row.getPackageUnit());
 
         PaperCostCalculator.CostBreakdown breakdown = PaperCostCalculator.calculate(
                 goodSizes,
@@ -326,8 +344,10 @@ public class UpdateProductionOrderPaperCuttingUseCase {
             row.setCalculatedSheetsCount(row.getMissingSheetsQuantity());
             row.setTotalPaperValue(ProductionOrderCalculator.calculateLineTotal(
                     row.getMissingSheetsQuantity(), row.getSheetValue()));
-            row.setTotalCutValue(calculateCutLineTotal(
-                    row.getMissingSheetsQuantity(), effectiveCutValue));
+            row.setTotalCutValue(tieredCut
+                    ? autoLayoutApplier.charge(companyId, row, autoPaperTypeId, row.getMissingSheetsQuantity(),
+                            input.selectedCutRateId())
+                    : calculateCutLineTotal(row.getMissingSheetsQuantity(), effectiveCutValue));
             if (goodSizes > 0) {
                 row.setCostPerPiece(money(row.getTotalPaperValue().add(row.getTotalCutValue())
                         .divide(BigDecimal.valueOf(goodSizes), 8, RoundingMode.HALF_UP)));
@@ -344,13 +364,31 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         Integer sheets = breakdown.totalSheets().setScale(0, RoundingMode.CEILING).intValue();
         row.setCalculatedSheetsCount(sheets);
 
+        BigDecimal cutTotal = tieredCut
+                ? autoLayoutApplier.charge(companyId, row, autoPaperTypeId, sheets, input.selectedCutRateId())
+                : calculateCutLineTotal(sheets, effectiveCutValue);
+        if (tieredCut && sheets > 0 && cutTotal.signum() > 0) {
+            // Costo por pieza con el corte por tramos (valor por pliego efectivo).
+            BigDecimal perSheet = cutTotal.divide(BigDecimal.valueOf(sheets), 6, RoundingMode.HALF_UP);
+            row.setCostPerPiece(PaperCostCalculator.calculate(
+                    goodSizes,
+                    row.getPiecesPerSheet(),
+                    chargePaper ? row.getSheetValue() : BigDecimal.ZERO,
+                    chargePaper ? row.getFreightPerSheetSnapshot() : BigDecimal.ZERO,
+                    true,
+                    perSheet,
+                    wasteSettings,
+                    row.getPlannedWastePercentage(),
+                    pricingSettings.ivaRate(),
+                    pricingSettings.ivaDeductible()
+            ).costPerPiece());
+        }
         if (!chargePaper) {
             row.setTotalPaperValue(BigDecimal.ZERO);
-            row.setTotalCutValue(calculateCutLineTotal(sheets, effectiveCutValue));
         } else {
             row.setTotalPaperValue(ProductionOrderCalculator.calculateLineTotal(sheets, row.getSheetValue()));
-            row.setTotalCutValue(calculateCutLineTotal(sheets, effectiveCutValue));
         }
+        row.setTotalCutValue(cutTotal);
     }
 
     private void applyLegacySheetTotals(
@@ -399,7 +437,14 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         return money(BigDecimal.valueOf(sheets).multiply(cutValuePerSheet));
     }
 
-    private void snapshotPaperAndCut(
+    /**
+     * Cobro del corte por tramos de Tarifas de corte (despiece automático o manual del catálogo):
+     * si hay que cobrar corte y con qué tipo de papel se elige la tarifa.
+     */
+    private record AutoCut(boolean cutRequired, String paperTypeId) {
+    }
+
+    private AutoCut snapshotPaperAndCut(
             String companyId,
             Plate plate,
             PaperRow row,
@@ -408,7 +453,7 @@ public class UpdateProductionOrderPaperCuttingUseCase {
     ) {
         String paperId = blankToNull(input.paperId());
         if (paperId == null) {
-            return;
+            return null;
         }
 
         Paper paper = paperRepository.findById(paperId)
@@ -423,15 +468,27 @@ public class UpdateProductionOrderPaperCuttingUseCase {
         row.setCoated(paper.isCoated());
         row.setCoatedSnapshot(paper.isCoated());
 
+        AutoCut autoCut = null;
         if (PaperRowLayoutMode.fromApiValue(input.layoutMode()) == PaperRowLayoutMode.AUTO) {
-            autoLayoutApplier.apply(companyId, paper, plate, row);
+            boolean cutRequired = autoLayoutApplier.apply(companyId, paper, plate, row);
+            autoCut = new AutoCut(cutRequired, paper.getPaperTypeId());
         } else {
             row.setLayoutMode(PaperRowLayoutMode.MANUAL);
             applyCutLayoutSnapshot(companyId, paper.getPaperId(), row, input);
+            // Despiece manual del catálogo: el corte también se cobra con Tarifas de corte (no con el
+            // valor de corte del despiece). Un despiece de 1 tamaño por pliego no lleva corte.
+            Integer pieces = row.getPiecesPerSheet();
+            autoCut = new AutoCut(pieces != null && pieces > 1, paper.getPaperTypeId());
+            if (!autoCut.cutRequired()) {
+                row.setCutRateId(null);
+                row.setCutValue(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+                row.setCutBreakdown(null);
+            }
         }
 
         List<PaperSupplierPrice> prices = paperPriceRepository.findByPaperId(companyId, paper.getPaperId());
         applyPriceSnapshot(companyId, row, input, prices, goodSizes);
+        return autoCut;
     }
 
     private void applyCutLayoutSnapshot(

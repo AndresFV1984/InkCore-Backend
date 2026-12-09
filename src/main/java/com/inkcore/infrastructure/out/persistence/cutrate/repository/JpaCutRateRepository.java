@@ -17,6 +17,10 @@ public interface JpaCutRateRepository extends JpaRepository<CutRateEntity, Strin
 
     List<CutRateEntity> findAllByCompanyIdOrderByMinSizesPerSheetAsc(String companyId);
 
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM indicolors.production_order_paper_rows r WHERE r.cut_rate_id = :cutRateId)",
+            nativeQuery = true)
+    boolean isReferencedByPaperRows(@Param("cutRateId") String cutRateId);
+
     @Query("""
             SELECT CASE WHEN COUNT(c) > 0 THEN TRUE ELSE FALSE END
             FROM CutRateEntity c

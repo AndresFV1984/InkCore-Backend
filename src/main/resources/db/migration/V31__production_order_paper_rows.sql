@@ -40,6 +40,9 @@ CREATE TABLE indicolors.production_order_paper_rows (
     layout_mode                   CHARACTER VARYING(10)       NOT NULL DEFAULT 'MANUAL',
     cut_rate_id                   CHARACTER VARYING(64),
     trim_mm_snapshot              NUMERIC(6,2),
+    -- Registro de Corte: datos con los que se cobró el corte por tramos (modo AUTO)
+    cut_paper_type_id             CHARACTER VARYING(64),
+    cut_breakdown                 JSONB,
 
     is_paper_cut                  BOOLEAN,
     delivered_sheets_by_client    INTEGER,
@@ -103,6 +106,8 @@ COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_size IS 'Snapshot
 COMMENT ON COLUMN indicolors.production_order_paper_rows.layout_mode IS 'MANUAL = despiece del catálogo; AUTO = tamaños por pliego calculados desde el papel y el tamaño hoja de Preprensa';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_rate_id IS 'Tarifa de corte aplicada en modo AUTO (FK cut_rates, se agrega en la migración de cut_rates); cut_value guarda el valor congelado';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.trim_mm_snapshot IS 'Refile por borde (mm) usado al calcular en modo AUTO (company_settings.cut_trim_mm al guardar)';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_paper_type_id IS 'Tipo de papel usado para elegir la tarifa de corte (snapshot; NULL = Todos los tipos)';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_breakdown IS 'Desglose del cobro de corte por tramos (tarifa, empaques, valor por empaque, subtotal, advertencias)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.planned_waste_percentage IS 'Merma de corte aplicada (company_waste_settings u override de OP; no del waste sugerido del papel-despiece)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_remnant_id IS 'Remanente usado como origen del corte (opcional; FK paper_remnants)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.remnant_quantity_used IS 'Unidades descontadas de quantity_available del remanente al guardar el corte';

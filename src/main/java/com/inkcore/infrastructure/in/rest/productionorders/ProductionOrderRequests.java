@@ -460,7 +460,11 @@ public final class ProductionOrderRequests {
                     + "AUTO = calcula los tamaños por pliego con el formato del papel y el tamaño hoja de la plancha "
                     + "(Preprensa), descuenta el refile de Configuración y toma el valor corte de Tarifas de corte.",
                     allowableValues = {"MANUAL", "AUTO"}, example = "AUTO")
-            String layoutMode
+            String layoutMode,
+            @Schema(description = "Tarifa de corte elegida a mano (id de un tramo de esa tarifa). Debe estar activa, "
+                    + "tener el mismo empaque del proveedor y cubrir el despiece por pliego. null = la automática "
+                    + "(tipo de papel → Todos los tipos).")
+            String selectedCutRateId
     ) {
     }
 

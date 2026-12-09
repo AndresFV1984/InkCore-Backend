@@ -52,6 +52,10 @@ public final class PaperRow {
     private String cutRateId;
     /** Refile por borde (cm) con el que se calculó el modo AUTO. */
     private BigDecimal trimMmSnapshot;
+    /** Tipo de papel con el que se eligió la tarifa de corte por tramos (null = Todos los tipos). */
+    private String cutPaperTypeId;
+    /** Desglose del cobro de corte por tramos (tarifa, empaques, subtotales, advertencias). */
+    private java.util.Map<String, Object> cutBreakdown;
 
     private Boolean paperCut;
     private Integer deliveredSheetsByClient;
@@ -437,6 +441,22 @@ public final class PaperRow {
 
     public void setTrimMmSnapshot(BigDecimal trimMmSnapshot) {
         this.trimMmSnapshot = trimMmSnapshot;
+    }
+
+    public String getCutPaperTypeId() {
+        return cutPaperTypeId;
+    }
+
+    public void setCutPaperTypeId(String cutPaperTypeId) {
+        this.cutPaperTypeId = cutPaperTypeId;
+    }
+
+    public java.util.Map<String, Object> getCutBreakdown() {
+        return cutBreakdown;
+    }
+
+    public void setCutBreakdown(java.util.Map<String, Object> cutBreakdown) {
+        this.cutBreakdown = cutBreakdown;
     }
 
     @Override

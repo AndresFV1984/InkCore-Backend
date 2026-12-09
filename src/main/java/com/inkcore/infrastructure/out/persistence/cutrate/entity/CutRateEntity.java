@@ -44,6 +44,18 @@ public class CutRateEntity implements Persistable<String> {
     @Column(nullable = false)
     private boolean state;
 
+    @Column(name = "paper_type_id", length = 64)
+    private String paperTypeId;
+
+    @Column(name = "package_unit")
+    private Integer packageUnit;
+
+    @Column(name = "sheets_from")
+    private Integer sheetsFrom;
+
+    @Column(name = "sheets_to")
+    private Integer sheetsTo;
+
     @Column(name = "creation_date", nullable = false)
     private LocalDate creationDate;
 
@@ -145,5 +157,37 @@ public class CutRateEntity implements Persistable<String> {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getPaperTypeId() {
+        return paperTypeId;
+    }
+
+    public void setPaperTypeId(String paperTypeId) {
+        this.paperTypeId = paperTypeId;
+    }
+
+    public Integer getPackageUnit() {
+        return packageUnit;
+    }
+
+    public void setPackageUnit(Integer packageUnit) {
+        this.packageUnit = packageUnit;
+    }
+
+    public Integer getSheetsFrom() {
+        return sheetsFrom;
+    }
+
+    public void setSheetsFrom(Integer sheetsFrom) {
+        this.sheetsFrom = sheetsFrom;
+    }
+
+    public Integer getSheetsTo() {
+        return sheetsTo;
+    }
+
+    public void setSheetsTo(Integer sheetsTo) {
+        this.sheetsTo = sheetsTo;
     }
 }

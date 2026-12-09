@@ -1,5 +1,5 @@
 -- Catálogo de tipos de papel (ej. BOND, PROPALCOTE).
--- papers.paper_type_id (V20) y production_order_plates.mount_paper_type_id (V30) se crean antes
+-- papers.paper_type_id (V20), production_order_plates.mount_paper_type_id (V30) y cut_rates.paper_type_id (V78) se crean antes
 -- que esta tabla; aquí solo se agregan sus FK.
 
 CREATE TABLE IF NOT EXISTS indicolors.paper_types (
@@ -28,7 +28,7 @@ COMMENT ON COLUMN indicolors.paper_types.state IS 'True=Activo, False=Inactivo. 
 GRANT ALL PRIVILEGES ON TABLE indicolors.paper_types TO indicolors_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.paper_types TO indicolors_app;
 
--- FK circulares: papers y production_order_plates se crean antes que paper_types.
+-- FK circulares: papers, production_order_plates y cut_rates se crean antes que paper_types.
 -- RESTRICT: no se puede borrar un tipo que algún papel usa.
 ALTER TABLE indicolors.papers
     ADD CONSTRAINT papers_paper_type_fk
@@ -37,6 +37,10 @@ ALTER TABLE indicolors.papers
 ALTER TABLE indicolors.production_order_plates
     ADD CONSTRAINT fk_production_order_plates_mount_paper_type
         FOREIGN KEY (mount_paper_type_id) REFERENCES indicolors.paper_types (paper_type_id);
+
+ALTER TABLE indicolors.cut_rates
+    ADD CONSTRAINT cut_rates_paper_type_fk
+        FOREIGN KEY (paper_type_id) REFERENCES indicolors.paper_types (paper_type_id);
 
 -- Asignación inicial de tipos de papel aprobada por el usuario (2026-11-28).
 -- Solo toca papeles SIN tipo (paper_type_id IS NULL) y no modifica nombres, gramajes,

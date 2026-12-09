@@ -1377,7 +1377,7 @@ public class ProductionOrderController {
                 r.missingSheetsQuantity(), r.clientSuppliesPaper(), r.paperId(),
                 r.supplierId(), r.cutLayoutId(), r.paperCutLayoutId(), r.priceRule(),
                 r.isPaperCut(), r.deliveredSheetsByClient(), r.manualGoodSizes(), r.manualSurplus(),
-                r.plannedWastePercentage(), r.paperRemnantId(), r.layoutMode()
+                r.plannedWastePercentage(), r.paperRemnantId(), r.layoutMode(), r.selectedCutRateId()
         );
     }
 

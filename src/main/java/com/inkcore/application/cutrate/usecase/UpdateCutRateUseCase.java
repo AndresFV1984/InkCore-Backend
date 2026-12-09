@@ -38,8 +38,10 @@ public class UpdateCutRateUseCase {
                 command.minSizesPerSheet(),
                 command.maxSizesPerSheet(),
                 command.cutValue(),
-                Objects.requireNonNullElse(command.state(), existing.isState())
+                Objects.requireNonNullElse(command.state(), existing.isState()),
+                new CutRate.Tier(command.paperTypeId(), command.packageUnit(), command.sheetsFrom(), command.sheetsTo())
         );
+        rules.requireValidSources(updated, existing);
         rules.requireUnique(updated);
         return repository.save(updated);
     }

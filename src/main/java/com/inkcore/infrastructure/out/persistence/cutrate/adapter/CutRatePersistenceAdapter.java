@@ -35,6 +35,10 @@ public class CutRatePersistenceAdapter implements CutRateRepositoryPort {
         entity.setMaxSizesPerSheet(cutRate.getMaxSizesPerSheet());
         entity.setCutValue(cutRate.getCutValue());
         entity.setState(cutRate.isState());
+        entity.setPaperTypeId(cutRate.getPaperTypeId());
+        entity.setPackageUnit(cutRate.getPackageUnit());
+        entity.setSheetsFrom(cutRate.getSheetsFrom());
+        entity.setSheetsTo(cutRate.getSheetsTo());
         entity.setCreationDate(cutRate.getCreationDate());
         return toDomain(repository.save(entity));
     }
@@ -79,6 +83,24 @@ public class CutRatePersistenceAdapter implements CutRateRepositoryPort {
     }
 
     @Override
+    @Transactional
+    public void delete(String cutRateId) {
+        repository.deleteById(cutRateId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isReferenced(String cutRateId) {
+        return cutRateId != null && repository.isReferencedByPaperRows(cutRateId);
+    }
+
+    @Override
+    @Transactional
+    public void flush() {
+        repository.flush();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public boolean existsByCompanyIdAndNameIgnoreCase(String companyId, String name, String excludeCutRateId) {
         if (companyId == null || name == null) {
@@ -100,7 +122,11 @@ public class CutRatePersistenceAdapter implements CutRateRepositoryPort {
                 entity.getMaxSizesPerSheet(),
                 entity.getCutValue(),
                 entity.isState(),
-                entity.getCreationDate()
+                entity.getCreationDate(),
+                entity.getPaperTypeId(),
+                entity.getPackageUnit(),
+                entity.getSheetsFrom(),
+                entity.getSheetsTo()
         );
     }
 }

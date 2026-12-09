@@ -22,4 +22,17 @@ public class CutRateConflictException extends DomainException {
                 "El rango " + rangeLabel + " se cruza con la tarifa activa \"" + otherName + "\" (" + otherRange + ")"
         );
     }
+
+    /** El tramo de pliegos se cruza con otro tramo activo del mismo grupo. */
+    public static CutRateConflictException overlappingTier(String sheetsLabel, String otherName, String otherSheets) {
+        return new CutRateConflictException(
+                "CUT_RATE_TIER_OVERLAP",
+                "Los pliegos " + sheetsLabel + " se cruzan con el tramo activo \"" + otherName + "\" (" + otherSheets + ")"
+        );
+    }
+
+    /** Tipo de papel o unidad de empaque que no existe en su fuente (Tipos de papel / Precios papel). */
+    public static CutRateConflictException invalidSource(String message) {
+        return new CutRateConflictException("CUT_RATE_SOURCE_INVALID", message);
+    }
 }

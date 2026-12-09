@@ -43,8 +43,38 @@ public record UpdateProductionOrderPaperCuttingCommand(
             /** Remanente usado como origen del corte (descuenta quantity_available). */
             String paperRemnantId,
             /** MANUAL (null/vacío) o AUTO; ver {@link com.inkcore.domain.productionorder.model.PaperRowLayoutMode}. */
-            String layoutMode
+            String layoutMode,
+            /** Tarifa de corte elegida a mano (un tramo de su grupo); null = la automática. */
+            String selectedCutRateId
     ) {
+        /** Compatibilidad: sin tarifa elegida (automática). */
+        public PaperRowInput(
+                String paperRowId,
+                String plateId,
+                String parentRowId,
+                String cutRowKey,
+                Boolean isMissingSupply,
+                Integer missingSheetsQuantity,
+                Boolean clientSuppliesPaper,
+                String paperId,
+                String supplierId,
+                String cutLayoutId,
+                String paperCutLayoutId,
+                String priceRule,
+                Boolean isPaperCut,
+                Integer deliveredSheetsByClient,
+                Integer manualGoodSizes,
+                Integer manualSurplus,
+                BigDecimal plannedWastePercentage,
+                String paperRemnantId,
+                String layoutMode
+        ) {
+            this(paperRowId, plateId, parentRowId, cutRowKey, isMissingSupply, missingSheetsQuantity,
+                    clientSuppliesPaper, paperId, supplierId, cutLayoutId, paperCutLayoutId, priceRule,
+                    isPaperCut, deliveredSheetsByClient, manualGoodSizes, manualSurplus,
+                    plannedWastePercentage, paperRemnantId, layoutMode, null);
+        }
+
         /** Compatibilidad con llamadas existentes sin layoutMode (MANUAL). */
         public PaperRowInput(
                 String paperRowId,
@@ -69,7 +99,7 @@ public record UpdateProductionOrderPaperCuttingCommand(
             this(paperRowId, plateId, parentRowId, cutRowKey, isMissingSupply, missingSheetsQuantity,
                     clientSuppliesPaper, paperId, supplierId, cutLayoutId, paperCutLayoutId, priceRule,
                     isPaperCut, deliveredSheetsByClient, manualGoodSizes, manualSurplus,
-                    plannedWastePercentage, paperRemnantId, null);
+                    plannedWastePercentage, paperRemnantId, null, null);
         }
     }
 }

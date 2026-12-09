@@ -1893,6 +1893,9 @@ CREATE TABLE indicolors.production_order_paper_rows (
     layout_mode                   CHARACTER VARYING(10)       NOT NULL DEFAULT 'MANUAL',
     cut_rate_id                   CHARACTER VARYING(64),
     trim_mm_snapshot              NUMERIC(6,2),
+    -- Registro de Corte: datos con los que se cobró el corte por tramos (modo AUTO)
+    cut_paper_type_id             CHARACTER VARYING(64),
+    cut_breakdown                 JSONB,
 
     is_paper_cut                  BOOLEAN,
     delivered_sheets_by_client    INTEGER,
@@ -1956,6 +1959,8 @@ COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_size IS 'Snapshot
 COMMENT ON COLUMN indicolors.production_order_paper_rows.layout_mode IS 'MANUAL = despiece del catálogo; AUTO = tamaños por pliego calculados desde el papel y el tamaño hoja de Preprensa';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_rate_id IS 'Tarifa de corte aplicada en modo AUTO (FK cut_rates, se agrega en la migración de cut_rates); cut_value guarda el valor congelado';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.trim_mm_snapshot IS 'Refile por borde (mm) usado al calcular en modo AUTO (company_settings.cut_trim_mm al guardar)';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_paper_type_id IS 'Tipo de papel usado para elegir la tarifa de corte (snapshot; NULL = Todos los tipos)';
+COMMENT ON COLUMN indicolors.production_order_paper_rows.cut_breakdown IS 'Desglose del cobro de corte por tramos (tarifa, empaques, valor por empaque, subtotal, advertencias)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.planned_waste_percentage IS 'Merma de corte aplicada (company_waste_settings u override de OP; no del waste sugerido del papel-despiece)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.paper_remnant_id IS 'Remanente usado como origen del corte (opcional; FK paper_remnants)';
 COMMENT ON COLUMN indicolors.production_order_paper_rows.remnant_quantity_used IS 'Unidades descontadas de quantity_available del remanente al guardar el corte';
@@ -5748,6 +5753,10 @@ CREATE TABLE IF NOT EXISTS indicolors.cut_rates (
     min_sizes_per_sheet      INTEGER                 NOT NULL,
     max_sizes_per_sheet      INTEGER                 NOT NULL,
     cut_value                NUMERIC(12,2)           NOT NULL,
+    paper_type_id            CHARACTER VARYING(64),
+    package_unit             INTEGER,
+    sheets_from              INTEGER,
+    sheets_to                INTEGER,
     state                    BOOLEAN                 NOT NULL DEFAULT TRUE,
     creation_date            DATE                    NOT NULL DEFAULT CURRENT_DATE,
     updated_at               TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
@@ -5757,11 +5766,17 @@ CREATE TABLE IF NOT EXISTS indicolors.cut_rates (
     CONSTRAINT cut_rates_name_company_unique UNIQUE (company_id, name),
     CONSTRAINT cut_rates_min_sizes_check CHECK (min_sizes_per_sheet >= 1),
     CONSTRAINT cut_rates_range_check CHECK (max_sizes_per_sheet >= min_sizes_per_sheet),
-    CONSTRAINT cut_rates_cut_value_check CHECK (cut_value > 0)
+    CONSTRAINT cut_rates_cut_value_check CHECK (cut_value > 0),
+    CONSTRAINT cut_rates_tiers_check CHECK (
+        (package_unit IS NULL OR package_unit > 0)
+        AND (sheets_from IS NULL OR sheets_from >= 1)
+        AND (sheets_to IS NULL OR sheets_to >= COALESCE(sheets_from, 1))
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_cut_rates_company_id ON indicolors.cut_rates (company_id);
 CREATE INDEX IF NOT EXISTS idx_cut_rates_company_state ON indicolors.cut_rates (company_id, state);
+CREATE INDEX IF NOT EXISTS idx_cut_rates_paper_type_id ON indicolors.cut_rates (paper_type_id);
 
 COMMENT ON TABLE indicolors.cut_rates IS 'Tarifas de corte por rango de tamaños por pliego. Los rangos activos de una compañía no se cruzan (se valida en el API)';
 COMMENT ON COLUMN indicolors.cut_rates.cut_rate_id IS 'Identificador único de la tarifa';
@@ -5769,7 +5784,11 @@ COMMENT ON COLUMN indicolors.cut_rates.company_id IS 'Compañía dueña de la ta
 COMMENT ON COLUMN indicolors.cut_rates.name IS 'Nombre de la tarifa (ej. Corte 3 a 4 tamaños)';
 COMMENT ON COLUMN indicolors.cut_rates.min_sizes_per_sheet IS 'Tamaños por pliego: desde (inclusive)';
 COMMENT ON COLUMN indicolors.cut_rates.max_sizes_per_sheet IS 'Tamaños por pliego: hasta (inclusive)';
-COMMENT ON COLUMN indicolors.cut_rates.cut_value IS 'Valor del corte por unidad de empaque (COP); se usa igual que el cut_value del despiece';
+COMMENT ON COLUMN indicolors.cut_rates.cut_value IS 'Valor corte por empaque (COP) del tramo; también es el cobro mínimo (1 empaque) del primer tramo';
+COMMENT ON COLUMN indicolors.cut_rates.paper_type_id IS 'Tipo de papel (FK paper_types, se agrega en la migración de paper_types). NULL = Todos los tipos';
+COMMENT ON COLUMN indicolors.cut_rates.package_unit IS 'Unidad de empaque (pliegos) a la que aplica la tarifa; viene de Precios papel (Empaque)';
+COMMENT ON COLUMN indicolors.cut_rates.sheets_from IS 'Tramo: pliegos desde (inclusive). NULL = 1';
+COMMENT ON COLUMN indicolors.cut_rates.sheets_to IS 'Tramo: pliegos hasta (inclusive). NULL = sin límite';
 COMMENT ON COLUMN indicolors.cut_rates.state IS 'True=Activo, False=Inactivo';
 COMMENT ON COLUMN indicolors.cut_rates.creation_date IS 'Fecha de registro de la tarifa';
 COMMENT ON COLUMN indicolors.cut_rates.updated_at IS 'Fecha y hora de la última actualización';
@@ -5783,7 +5802,7 @@ ALTER TABLE indicolors.production_order_paper_rows
         FOREIGN KEY (cut_rate_id) REFERENCES indicolors.cut_rates (cut_rate_id);
 
 -- Catálogo de tipos de papel (ej. BOND, PROPALCOTE).
--- papers.paper_type_id (V20) y production_order_plates.mount_paper_type_id (V30) se crean antes
+-- papers.paper_type_id (V20), production_order_plates.mount_paper_type_id (V30) y cut_rates.paper_type_id (V78) se crean antes
 -- que esta tabla; aquí solo se agregan sus FK.
 
 CREATE TABLE IF NOT EXISTS indicolors.paper_types (
@@ -5812,7 +5831,7 @@ COMMENT ON COLUMN indicolors.paper_types.state IS 'True=Activo, False=Inactivo. 
 GRANT ALL PRIVILEGES ON TABLE indicolors.paper_types TO indicolors_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.paper_types TO indicolors_app;
 
--- FK circulares: papers y production_order_plates se crean antes que paper_types.
+-- FK circulares: papers, production_order_plates y cut_rates se crean antes que paper_types.
 -- RESTRICT: no se puede borrar un tipo que algún papel usa.
 ALTER TABLE indicolors.papers
     ADD CONSTRAINT papers_paper_type_fk
@@ -5821,6 +5840,10 @@ ALTER TABLE indicolors.papers
 ALTER TABLE indicolors.production_order_plates
     ADD CONSTRAINT fk_production_order_plates_mount_paper_type
         FOREIGN KEY (mount_paper_type_id) REFERENCES indicolors.paper_types (paper_type_id);
+
+ALTER TABLE indicolors.cut_rates
+    ADD CONSTRAINT cut_rates_paper_type_fk
+        FOREIGN KEY (paper_type_id) REFERENCES indicolors.paper_types (paper_type_id);
 
 -- Asignación inicial de tipos de papel aprobada por el usuario (2026-11-28).
 -- Solo toca papeles SIN tipo (paper_type_id IS NULL) y no modifica nombres, gramajes,
@@ -5870,3 +5893,4 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA indicolors TO indicolors_app;
 -- FIN DEL SCRIPT
 -- Alineado con Flyway V1–V79 (un archivo por tabla; todas las columnas en el CREATE TABLE, sin ADD COLUMN).
 -- ============================================================================
+

@@ -159,6 +159,13 @@ public class ProductionOrderPaperRowEntity implements Persistable<String> {
     @Column(name = "trim_mm_snapshot", precision = 6, scale = 2)
     private BigDecimal trimMmSnapshot;
 
+    @Column(name = "cut_paper_type_id", length = 64)
+    private String cutPaperTypeId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cut_breakdown")
+    private java.util.Map<String, Object> cutBreakdown;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -542,6 +549,22 @@ public class ProductionOrderPaperRowEntity implements Persistable<String> {
 
     public void setTrimMmSnapshot(BigDecimal trimMmSnapshot) {
         this.trimMmSnapshot = trimMmSnapshot;
+    }
+
+    public String getCutPaperTypeId() {
+        return cutPaperTypeId;
+    }
+
+    public void setCutPaperTypeId(String cutPaperTypeId) {
+        this.cutPaperTypeId = cutPaperTypeId;
+    }
+
+    public java.util.Map<String, Object> getCutBreakdown() {
+        return cutBreakdown;
+    }
+
+    public void setCutBreakdown(java.util.Map<String, Object> cutBreakdown) {
+        this.cutBreakdown = cutBreakdown;
     }
 
     public LocalDateTime getCreatedAt() {

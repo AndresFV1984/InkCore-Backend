@@ -41,8 +41,10 @@ public class CreateCutRateUseCase {
                 command.maxSizesPerSheet(),
                 command.cutValue(),
                 Objects.requireNonNullElse(command.state(), true),
-                LocalDate.now(clock)
+                LocalDate.now(clock),
+                new CutRate.Tier(command.paperTypeId(), command.packageUnit(), command.sheetsFrom(), command.sheetsTo())
         );
+        rules.requireValidSources(candidate, null);
         rules.requireUnique(candidate);
         return repository.save(candidate);
     }

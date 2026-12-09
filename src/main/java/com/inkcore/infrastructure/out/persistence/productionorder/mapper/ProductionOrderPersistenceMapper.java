@@ -470,6 +470,8 @@ public class ProductionOrderPersistenceMapper {
         row.setLayoutMode(com.inkcore.domain.productionorder.model.PaperRowLayoutMode.fromApiValue(entity.getLayoutMode()));
         row.setCutRateId(entity.getCutRateId());
         row.setTrimMmSnapshot(entity.getTrimMmSnapshot());
+        row.setCutPaperTypeId(entity.getCutPaperTypeId());
+        row.setCutBreakdown(entity.getCutBreakdown());
         return row;
     }
 
@@ -522,6 +524,8 @@ public class ProductionOrderPersistenceMapper {
         entity.setLayoutMode(row.getLayoutMode() == null ? "MANUAL" : row.getLayoutMode().name());
         entity.setCutRateId(row.getCutRateId());
         entity.setTrimMmSnapshot(row.getTrimMmSnapshot());
+        entity.setCutPaperTypeId(row.getCutPaperTypeId());
+        entity.setCutBreakdown(row.getCutBreakdown());
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         return entity;

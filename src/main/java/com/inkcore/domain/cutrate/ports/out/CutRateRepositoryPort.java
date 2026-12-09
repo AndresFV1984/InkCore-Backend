@@ -19,4 +19,13 @@ public interface CutRateRepositoryPort {
     List<CutRate> findAllByCompanyId(String companyId);
 
     boolean existsByCompanyIdAndNameIgnoreCase(String companyId, String name, String excludeCutRateId);
+
+    /** Elimina la tarifa (solo si ninguna fila de corte la referencia: ver {@link #isReferenced}). */
+    void delete(String cutRateId);
+
+    /** True si alguna fila de corte de una OP guarda esta tarifa (FK cut_rate_id). */
+    boolean isReferenced(String cutRateId);
+
+    /** Escribe los cambios pendientes (para respetar el nombre único al renombrar tramos). */
+    void flush();
 }

@@ -71,6 +71,11 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
 
     @BeforeEach
     void setUp() {
+        // Despiece manual también se cobra con Tarifas de corte: tarifa general por defecto
+        // ("Todos los tipos", empaque 500, 1 a 99 tamaños, un tramo sin límite). Cada prueba puede reemplazarla.
+        org.mockito.Mockito.lenient().when(cutRateRepository.findAllByCompanyId("company-1")).thenReturn(List.of(
+                CutRate.reconstitute("rate-default", "company-1", "General", 1, 99,
+                        new BigDecimal("10000.00"), true, LocalDate.of(2026, 1, 1), null, 500, 1, null)));
         ProductionOrderSupport support = new ProductionOrderSupport(
                 repository,
                 companyResolver,
@@ -114,11 +119,12 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
 
         stubPaperCatalog("papel-1", "Bond", false, "sup-1", new BigDecimal("900"), true);
         when(companySettingsRepository.findByCompanyId("company-1")).thenReturn(Optional.empty());
+        // Tarifas migradas: "Todos los tipos", empaque 500, un tramo de 1 pliego en adelante.
         when(cutRateRepository.findAllByCompanyId("company-1")).thenReturn(List.of(
                 CutRate.reconstitute("rate-1", "company-1", "Corte 1 a 2", 1, 2,
-                        new BigDecimal("8000.00"), true, LocalDate.of(2026, 1, 1)),
+                        new BigDecimal("8000.00"), true, LocalDate.of(2026, 1, 1), null, 500, null, null),
                 CutRate.reconstitute("rate-2", "company-1", "Corte 3 a 4", 3, 4,
-                        new BigDecimal("10000.00"), true, LocalDate.of(2026, 1, 1))
+                        new BigDecimal("10000.00"), true, LocalDate.of(2026, 1, 1), null, 500, null, null)
         ));
 
         useCase.execute(
@@ -137,24 +143,77 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
         assertEquals("35x50cm", saved.getCutLayoutSize());
         assertEquals(null, saved.getCutLayoutId());
         assertEquals(0, BigDecimal.ZERO.compareTo(saved.getTrimMmSnapshot()));
-        // 250 tamaños buenos ÷ 4 = 63 pliegos netos (+ merma); corte = pliegos × (10000 ÷ 500 de empaque)
+        // 250 tamaños buenos ÷ 4 = 63 pliegos netos (+ merma) = 0,13 empaques de 500 → 1.300;
+        // el cobro mínimo es 1 empaque del primer tramo = 10.000.
         assertTrue(saved.getCalculatedSheetsCount() >= 63);
-        assertEquals(0, new BigDecimal(saved.getCalculatedSheetsCount() * 20).compareTo(saved.getTotalCutValue()));
+        assertEquals(0, new BigDecimal("10000").compareTo(saved.getTotalCutValue()));
+        assertEquals(Boolean.TRUE, saved.getCutBreakdown().get("minimumApplied"));
+        assertEquals(Boolean.TRUE, saved.getCutBreakdown().get("allTypes"));
+        assertEquals(500, saved.getCutBreakdown().get("packageUnit"));
     }
 
     @Test
-    void execute_autoLayout_withoutMatchingRate_rejectsWhenCutIsCharged() {
+    void execute_autoLayout_tieredCharge_usesPaperTypeTiersAndStoresBreakdown() {
         var auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
         when(companyResolver.resolveCompanyId(auth)).thenReturn("company-1");
-        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean()))
-                .thenReturn(BigDecimal.ZERO);
+        when(companyResolver.resolveUserId(auth)).thenReturn("user-1");
+        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean())).thenReturn(new BigDecimal("2.00"));
+        when(costing.settingsFor("company-1")).thenReturn(CompanyWasteSettings.initialSuggestion("company-1"));
+        when(costing.afterCutting(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
 
         ProductionOrder order = baseOrder();
         order.getPlates().get(0).setSheetWidthCm(new BigDecimal("35"));
         order.getPlates().get(0).setSheetHeightCm(new BigDecimal("50"));
         when(repository.findById("order-1")).thenReturn(Optional.of(order));
+        when(repository.save(any(ProductionOrder.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        stubPaperCatalogWithoutPrices("papel-1");
+        Paper typed = Paper.reconstitute(
+                "papel-1", "company-1", "BOND 75", new BigDecimal("75"),
+                new BigDecimal("70"), new BigDecimal("100"), "cm", false, false, null, null, null, true,
+                LocalDate.of(2026, 1, 1), LocalDateTime.of(2026, 1, 1, 0, 0)).withPaperTypeId("bond");
+        when(paperRepository.findById("papel-1")).thenReturn(Optional.of(typed));
+        when(paperPriceRepository.findByPaperId("company-1", "papel-1")).thenReturn(List.of(
+                price("price-1", "papel-1", "sup-1", new BigDecimal("900"), true)));
+        when(companySettingsRepository.findByCompanyId("company-1")).thenReturn(Optional.empty());
+        LocalDate day = LocalDate.of(2026, 12, 4);
+        when(cutRateRepository.findAllByCompanyId("company-1")).thenReturn(List.of(
+                // "Todos los tipos": no se mezcla con los tramos propios de BOND.
+                CutRate.reconstitute("all-1", "company-1", "Todos 1+", 1, 10, new BigDecimal("1.00"), true, day,
+                        null, 500, 1, null),
+                CutRate.reconstitute("bond-1", "company-1", "BOND 1-20", 1, 10, new BigDecimal("10000.00"), true, day,
+                        "bond", 500, 1, 20),
+                CutRate.reconstitute("bond-2", "company-1", "BOND 21+", 1, 10, new BigDecimal("200000.00"), true, day,
+                        "bond", 500, 21, null)
+        ));
+
+        useCase.execute("order-1", command(List.of(autoRow(false, null))), auth);
+
+        ArgumentCaptor<ProductionOrder> captor = ArgumentCaptor.forClass(ProductionOrder.class);
+        verify(repository).save(captor.capture());
+        PaperRow saved = captor.getValue().getPaperRows().get(0);
+        int sheets = saved.getCalculatedSheetsCount();
+        // Tramo 1: 20 pliegos = 0,04 empaques × 10.000; tramo 2: (pliegos − 20) ÷ 500 × 200.000.
+        BigDecimal expected = new BigDecimal("400").add(new BigDecimal(sheets - 20).multiply(new BigDecimal("400")))
+                .setScale(0, java.math.RoundingMode.HALF_UP);
+        assertEquals(0, expected.compareTo(saved.getTotalCutValue()), "pliegos=" + sheets + " total=" + saved.getTotalCutValue());
+        assertEquals("bond", saved.getCutPaperTypeId());
+        assertEquals("bond-1", saved.getCutRateId());
+        assertEquals(Boolean.FALSE, saved.getCutBreakdown().get("allTypes"));
+        assertEquals(2, ((List<?>) saved.getCutBreakdown().get("tiers")).size());
+    }
+
+    @Test
+    void execute_autoLayout_withPricesButNoRate_rejectsAndDoesNotChargeZero() {
+        var auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
+        when(companyResolver.resolveCompanyId(auth)).thenReturn("company-1");
+        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean())).thenReturn(new BigDecimal("2.00"));
+        when(costing.settingsFor("company-1")).thenReturn(CompanyWasteSettings.initialSuggestion("company-1"));
+
+        ProductionOrder order = baseOrder();
+        order.getPlates().get(0).setSheetWidthCm(new BigDecimal("35"));
+        order.getPlates().get(0).setSheetHeightCm(new BigDecimal("50"));
+        when(repository.findById("order-1")).thenReturn(Optional.of(order));
+        stubPaperCatalog("papel-1", "Bond", false, "sup-1", new BigDecimal("900"), true);
         when(companySettingsRepository.findByCompanyId("company-1")).thenReturn(Optional.empty());
         when(cutRateRepository.findAllByCompanyId("company-1")).thenReturn(List.of());
 
@@ -162,7 +221,33 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
                 com.inkcore.domain.productionorder.exception.ProductionOrderBusinessRuleException.class,
                 () -> useCase.execute("order-1", command(List.of(autoRow(false, null))), auth)
         );
-        assertTrue(ex.getMessage().contains("4 tamaños por pliego"));
+        assertTrue(ex.getMessage().contains("empaque de 500"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("4 tamaños por pliego"), ex.getMessage());
+        verify(repository, org.mockito.Mockito.never()).save(any(ProductionOrder.class));
+    }
+
+    @Test
+    void execute_autoLayout_withoutMatchingRate_rejectsWhenCutIsCharged() {
+        var auth = new UsernamePasswordAuthenticationToken("user-1", "n/a", List.of());
+        when(companyResolver.resolveCompanyId(auth)).thenReturn("company-1");
+        when(costing.resolveCutPercentage(eq("company-1"), any(), anyBoolean()))
+                .thenReturn(new BigDecimal("2.00"));
+
+        ProductionOrder order = baseOrder();
+        order.getPlates().get(0).setSheetWidthCm(new BigDecimal("35"));
+        order.getPlates().get(0).setSheetHeightCm(new BigDecimal("50"));
+        when(repository.findById("order-1")).thenReturn(Optional.of(order));
+
+        when(costing.settingsFor("company-1")).thenReturn(CompanyWasteSettings.initialSuggestion("company-1"));
+        stubPaperCatalogWithoutPrices("papel-1");
+        when(companySettingsRepository.findByCompanyId("company-1")).thenReturn(Optional.empty());
+
+        // Papel sin precio de proveedor y sin datos guardados: no se calcula (mensaje de papel no disponible).
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.inkcore.domain.productionorder.exception.ProductionOrderBusinessRuleException.class,
+                () -> useCase.execute("order-1", command(List.of(autoRow(false, null))), auth)
+        );
+        assertTrue(ex.getMessage().contains("ya no está en el catálogo de papeles activos"), ex.getMessage());
     }
 
     @Test
@@ -359,6 +444,10 @@ class UpdateProductionOrderPaperCuttingUseCaseTest {
         assertNotNull(saved.getTotalPaperValue());
         assertEquals(0, saved.getTotalPaperValue().compareTo(saved.getTotalPlantPaperValue()));
         assertNotNull(saved.getTotalCutValue());
+        // Despiece manual: corte por Tarifas de corte (65 pliegos ÷ 500 < 1 empaque → mínimo del primer tramo).
+        assertEquals(0, new BigDecimal("10000").compareTo(saved.getTotalCutValue()));
+        assertNotNull(saved.getCutBreakdown());
+        assertEquals("rate-default", saved.getCutRateId());
     }
 
     @Test
