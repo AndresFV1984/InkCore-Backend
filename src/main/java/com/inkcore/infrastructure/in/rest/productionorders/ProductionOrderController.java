@@ -1417,7 +1417,9 @@ public class ProductionOrderController {
                 e.pantoneFlipType(), e.clientSuppliesPantoneInk(), e.pantoneInkChargePrice(),
                 e.pantoneThousandRateId(),
                 e.pantoneRatePrice(), e.pantoneRateGripperFlipPrice(), e.pantoneRateSquareFlipPrice(),
-                e.pantoneCalculatedThousands(), e.pantonePrintingPrice()
+                e.pantoneCalculatedThousands(), e.pantonePrintingPrice(),
+                e.printingThousandRateId(),
+                e.pantonePrintingThousandRateId()
         );
     }
 
@@ -1454,7 +1456,8 @@ public class ProductionOrderController {
                 l.valuePerCm2(), l.minCost(),
                 l.areaFactor(), l.goodSizes(),
                 l.calculatedPrice(), l.chargedPrice(),
-                l.positive(), l.cliche()
+                l.positive(), l.cliche(),
+                l.pricingMode(), l.thousandRateId()
         );
     }
 

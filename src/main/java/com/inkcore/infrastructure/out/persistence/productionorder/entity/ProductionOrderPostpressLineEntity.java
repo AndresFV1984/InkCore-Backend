@@ -65,6 +65,12 @@ public class ProductionOrderPostpressLineEntity implements Persistable<String> {
     @Column(name = "cliche")
     private Boolean cliche;
 
+    @Column(name = "pricing_mode", nullable = false, length = 10)
+    private String pricingMode = "CM2";
+
+    @Column(name = "thousand_rate_id", length = 64)
+    private String thousandRateId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -213,5 +219,21 @@ public class ProductionOrderPostpressLineEntity implements Persistable<String> {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getPricingMode() {
+        return pricingMode;
+    }
+
+    public void setPricingMode(String pricingMode) {
+        this.pricingMode = pricingMode;
+    }
+
+    public String getThousandRateId() {
+        return thousandRateId;
+    }
+
+    public void setThousandRateId(String thousandRateId) {
+        this.thousandRateId = thousandRateId;
     }
 }

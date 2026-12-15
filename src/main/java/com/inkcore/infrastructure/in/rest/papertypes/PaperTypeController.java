@@ -6,6 +6,11 @@ import com.inkcore.infrastructure.in.rest.envelope.ApiResponseFactory;
 import com.inkcore.infrastructure.in.rest.envelope.ApiSuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.openapi.ApiErrorResponses;
 import com.inkcore.infrastructure.in.rest.openapi.ApiSecuredErrorResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.springframework.http.MediaType;
+import com.inkcore.infrastructure.in.rest.openapi.PaperTypeListSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.PaperTypeSuccessEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -50,6 +55,14 @@ public class PaperTypeController {
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "registerPaperType", summary = "Crea un tipo de papel.",
             description = "Nombre único por compañía sin distinguir mayúsculas ni espacios (409 PAPER_TYPE_NAME_CONFLICT).")
+    @ApiResponse(
+            responseCode = "201",
+            description = "Tipo de papel creado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PaperTypeSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<PaperTypeResponse>> register(
@@ -65,6 +78,14 @@ public class PaperTypeController {
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "updatePaperType", summary = "Actualiza nombre o estado de un tipo de papel.",
             description = "Inactivar no quita el tipo de los papeles que ya lo usan.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Tipo de papel actualizado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PaperTypeSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<PaperTypeResponse>> update(
@@ -81,6 +102,7 @@ public class PaperTypeController {
     @PreAuthorize("hasRole('ADMINISTRADOR')")
     @Operation(operationId = "deletePaperType", summary = "Borra un tipo de papel que ningún papel usa.",
             description = "Si está en uso responde 409 PAPER_TYPE_IN_USE; en ese caso se puede inactivar.")
+    @ApiResponse(responseCode = "200", description = "Tipo de papel eliminado (data = null)")
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<Void>> delete(
@@ -95,6 +117,14 @@ public class PaperTypeController {
     @GetMapping("/list")
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "listPaperTypes", summary = "Tipos de papel de la empresa, ordenados por nombre.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Tipos de papel de la empresa",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PaperTypeListSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<List<PaperTypeResponse>>> list(
@@ -112,6 +142,14 @@ public class PaperTypeController {
     @GetMapping("/get/{paperTypeId}")
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "getPaperType", summary = "Detalle de un tipo de papel.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Detalle del tipo de papel",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PaperTypeSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<PaperTypeResponse>> get(

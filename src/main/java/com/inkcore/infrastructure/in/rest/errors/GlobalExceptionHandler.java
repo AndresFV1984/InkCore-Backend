@@ -7,6 +7,8 @@ import com.inkcore.domain.bankaccount.exception.BankAccountAlreadyExistsExceptio
 import com.inkcore.domain.client.exception.ClientAlreadyExistsException;
 import com.inkcore.domain.cutlayout.exception.CutLayoutAlreadyExistsException;
 import com.inkcore.domain.cutrate.exception.CutRateConflictException;
+import com.inkcore.domain.postpressrate.exception.PostpressThousandRateConflictException;
+import com.inkcore.domain.printingrate.exception.PrintingThousandRateConflictException;
 import com.inkcore.domain.papertype.exception.PaperTypeConflictException;
 import com.inkcore.domain.objectstorage.exception.InvalidObjectKeyException;
 import com.inkcore.domain.objectstorage.exception.ObjectStorageAccessDeniedException;
@@ -256,6 +258,32 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(CutRateConflictException.class)
     public ResponseEntity<ApiErrorEnvelope> handleCutRateConflict(
             CutRateConflictException ex,
+            HttpServletRequest request
+    ) {
+        return responseFactory.error(
+                request,
+                HttpStatus.CONFLICT,
+                ex.getMessage(),
+                List.of(ex.getCode())
+        );
+    }
+
+    @ExceptionHandler(PrintingThousandRateConflictException.class)
+    public ResponseEntity<ApiErrorEnvelope> handlePrintingThousandRateConflict(
+            PrintingThousandRateConflictException ex,
+            HttpServletRequest request
+    ) {
+        return responseFactory.error(
+                request,
+                HttpStatus.CONFLICT,
+                ex.getMessage(),
+                List.of(ex.getCode())
+        );
+    }
+
+    @ExceptionHandler(PostpressThousandRateConflictException.class)
+    public ResponseEntity<ApiErrorEnvelope> handlePostpressThousandRateConflict(
+            PostpressThousandRateConflictException ex,
             HttpServletRequest request
     ) {
         return responseFactory.error(

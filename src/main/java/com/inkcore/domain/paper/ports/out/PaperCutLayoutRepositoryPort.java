@@ -13,5 +13,11 @@ public interface PaperCutLayoutRepositoryPort {
 
     List<PaperCutLayout> findByPaperId(String companyId, String paperId);
 
+    /**
+     * Todas las asociaciones papel↔despiece de la empresa (ordenadas por papel y fecha de creación).
+     * {@code state} null = activas e inactivas.
+     */
+    List<PaperCutLayout> findAllByCompany(String companyId, Boolean state);
+
     void deleteById(String paperCutLayoutId);
 }

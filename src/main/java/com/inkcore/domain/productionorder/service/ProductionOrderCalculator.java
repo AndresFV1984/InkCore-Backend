@@ -176,9 +176,21 @@ public final class ProductionOrderCalculator {
      * son numéricos no se puede validar y se acepta la entrada.
      */
     public static boolean inkCountsMatchColors(int shotsInkCount, int reverseInkCount, String colors) {
+        return inkCountsMatchColors(shotsInkCount, reverseInkCount, colors, false);
+    }
+
+    /**
+     * Sin volteo los colores de la plancha van todos en un lado (tiro + retiro = colores). Con volteo la hoja
+     * vuelve a pasar con la misma plancha: tiro y retiro llevan cada uno los colores de la plancha.
+     */
+    public static boolean inkCountsMatchColors(int shotsInkCount, int reverseInkCount, String colors,
+                                               boolean withFlip) {
         Integer expected = parseColorCount(colors);
         if (expected == null) {
             return true;
+        }
+        if (withFlip) {
+            return shotsInkCount == expected && reverseInkCount == expected;
         }
         return shotsInkCount + reverseInkCount == expected;
     }

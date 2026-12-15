@@ -37,6 +37,9 @@ public class UpdateFinishUseCase {
                 command.quickAccess(),
                 command.state()
         );
+        if (command.appliesThousandRate() != null) {
+            updated = updated.withAppliesThousandRate(command.appliesThousandRate());
+        }
         return finishRepository.save(updated);
     }
 

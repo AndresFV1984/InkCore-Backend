@@ -40,6 +40,9 @@ public record CreateFinishRequest(
         Boolean quickAccess,
 
         @Schema(description = "Estado: true=activo, false=inactivo (default true)", example = "true")
-        Boolean state
+        Boolean state,
+
+        @Schema(description = "true = en producción se cobra con Tarifas por millar (no por cm²). Null = no cambia (al crear: false)", example = "false")
+        Boolean appliesThousandRate
 ) {
 }

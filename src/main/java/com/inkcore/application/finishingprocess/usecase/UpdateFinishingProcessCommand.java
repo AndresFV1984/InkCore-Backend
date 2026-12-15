@@ -8,6 +8,18 @@ public record UpdateFinishingProcessCommand(
         BigDecimal minCost,
         BigDecimal valuePerCm2,
         boolean quickAccess,
-        boolean state
+        boolean state,
+        /** null = no cambia (al crear: false). */
+        Boolean appliesThousandRate
 ) {
+    public UpdateFinishingProcessCommand(
+            String finishingProcessId,
+            String name,
+            BigDecimal minCost,
+            BigDecimal valuePerCm2,
+            boolean quickAccess,
+            boolean state
+    ) {
+        this(finishingProcessId, name, minCost, valuePerCm2, quickAccess, state, null);
+    }
 }

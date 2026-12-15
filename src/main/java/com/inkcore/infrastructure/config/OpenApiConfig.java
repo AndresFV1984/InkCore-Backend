@@ -33,7 +33,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("InkCore API")
                         .description("")
-                        .version("0.0.90")
+                        .version("0.0.91")
                         .contact(new Contact().name("InkCore").email("admin@indicolors.com")))
                 .servers(List.of(
                         new Server().url(basePath).description("Context path local")
@@ -45,6 +45,8 @@ public class OpenApiConfig {
                                 "CRUD de clientes; creditDays (Net N) alimenta dueDate de CxC al abrir deuda."),
                         new Tag().name("Proveedores").description("Gestión de proveedores"),
                         new Tag().name("Empresas").description("Catálogo de empresas"),
+                        new Tag().name("Configuración").description(
+                                "Parámetros generales de la aplicación por compañía (ej. refile de corte cutTrimMm)"),
                         new Tag().name("Vendedores").description("Gestión de vendedores"),
                         new Tag().name("Cuentas bancarias").description("Gestión de cuentas bancarias"),
                         new Tag().name("Terminados").description("Gestión de terminados"),
@@ -52,10 +54,18 @@ public class OpenApiConfig {
                         new Tag().name("Papeles").description(
                                 "Catálogo (acceptsRemnants + minRemnant), precios, despieces, stock y remanentes "
                                         + "(status alineado a corte de papel; AVAILABLE usable en corte)."),
+                        new Tag().name("Tipos de papel").description(
+                                "Agrupa los papeles del mismo material (ej. BOND) con distinto gramaje o formato"),
                         new Tag().name("Despieces").description("Catálogo de despieces / patrones de corte"),
+                        new Tag().name("Tarifas de corte").description(
+                                "Valor del corte por tamaños por pliego, tipo de papel (null = todos), unidad de "
+                                        + "empaque y tramos de pliegos (cobro acumulado). /quote simula el cobro."),
                         new Tag().name("Tipos de plancha").description("Catálogo de tipos de plancha"),
                         new Tag().name("Precios de montaje").description("Catálogo de precios de montaje"),
                         new Tag().name("Tarifas por millar").description("Catálogo de tarifas por millar"),
+                        new Tag().name("Tarifas por millar postprensa").description(
+                                "Tarifas por millar de Terminados y Acabados: tramos de tamaños buenos con valor por "
+                                        + "millar (cobro acumulado), por ítem del catálogo o genéricas (catalogItemId null)."),
                         new Tag().name("Máquinas").description(
                                 "Catálogo por fase/CPC: preferred, setupMinutes, inkZones/usableWidthMm "
                                         + "(obligatorios si impresion-preajuste) y costo/hora"),
@@ -82,10 +92,14 @@ public class OpenApiConfig {
                         new Tag().name("Pedidos").description(
                                 "Ledgers comerciales: ENT-{n}, LIQ-{n}, ADN-{n}; documentos CxC (1 ENT/ADN → 1 CxC). "
                                         + "Pagos con paymentConcept + cxcDocumentId; aplicaciones y saldo a favor. "
-                                        + "Series ODP / ENT / CXC / ABN / LIQ independientes."),
+                                        + "Series ODP / ENT / CXC / ABN / LIQ / RC independientes. "
+                                        + "receiptNumber (RC-{n}) indica que la LIQ salió de un recibo de caja."),
                         new Tag().name("Cuentas por cobrar").description(
                                 "GET /documents = 1 fila por CxC (ENT|ADN); GET / = resumen 1:1 por OP (legado). "
                                         + "cxcNumber CXC, odpNumber ODP, sourceNumber ENT|ADN. Solo lectura."),
+                        new Tag().name("Recibos de caja").description(
+                                "Pago de un cliente repartido entre varias de sus CxC (RC-{n}): una LIQ abono por "
+                                        + "CxC, todo o nada. Anular el recibo revierte cada LIQ vigente."),
                         new Tag().name("Conversión de color").description("Conversión RGB→CMYK (ICC / LittleCMS)"),
                         new Tag().name("Estimación de tinta").description("Estimación de consumo de tinta CMYK/spot"),
                         new Tag().name("Archivos estimación tinta").description(

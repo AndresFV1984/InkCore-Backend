@@ -51,6 +51,12 @@ public class ProductionOrderPrintEntryEntity implements Persistable<String> {
     @Column(name = "basic_flip_type", nullable = false, length = 20)
     private String basicFlipType;
 
+    @Column(name = "printing_thousand_rate_id", length = 64)
+    private String printingThousandRateId;
+
+    @Column(name = "pantone_printing_thousand_rate_id", length = 64)
+    private String pantonePrintingThousandRateId;
+
     @Column(name = "basic_thousand_rate_id", length = 64)
     private String basicThousandRateId;
 
@@ -330,5 +336,21 @@ public class ProductionOrderPrintEntryEntity implements Persistable<String> {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getPrintingThousandRateId() {
+        return printingThousandRateId;
+    }
+
+    public void setPrintingThousandRateId(String printingThousandRateId) {
+        this.printingThousandRateId = printingThousandRateId;
+    }
+
+    public String getPantonePrintingThousandRateId() {
+        return pantonePrintingThousandRateId;
+    }
+
+    public void setPantonePrintingThousandRateId(String pantonePrintingThousandRateId) {
+        this.pantonePrintingThousandRateId = pantonePrintingThousandRateId;
     }
 }

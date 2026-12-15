@@ -4,6 +4,8 @@ import com.inkcore.domain.finish.model.Finish;
 import com.inkcore.domain.finish.ports.out.FinishRepositoryPort;
 import com.inkcore.domain.finishingprocess.model.FinishingProcess;
 import com.inkcore.domain.finishingprocess.ports.out.FinishingProcessRepositoryPort;
+import com.inkcore.domain.postpressrate.ports.out.PostpressThousandRateRepositoryPort;
+import com.inkcore.domain.postpressrate.service.PostpressThousandChargeCalculator;
 import com.inkcore.domain.productionorder.exception.ProductionOrderBusinessRuleException;
 import com.inkcore.domain.productionorder.model.DiscountType;
 import com.inkcore.domain.productionorder.model.Plate;
@@ -30,6 +32,9 @@ import java.util.stream.Collectors;
 @Service
 public class UpdateProductionOrderPostpressUseCase {
 
+    private static final String PRICING_CM2 = "CM2";
+    private static final String PRICING_THOUSAND = "THOUSAND";
+
     private final ProductionOrderSupport support;
     private final ProductionOrderOperatorsApplier operatorsApplier;
     private final OutsourcedStagesApplier outsourcedStagesApplier;
@@ -37,6 +42,7 @@ public class UpdateProductionOrderPostpressUseCase {
     private final FinishRepositoryPort finishRepository;
     private final FinishingProcessRepositoryPort finishingProcessRepository;
     private final ProductionOrderCostingCoordinator costing;
+    private final PostpressThousandRateRepositoryPort thousandRateRepository;
 
     public UpdateProductionOrderPostpressUseCase(
             ProductionOrderSupport support,
@@ -45,7 +51,8 @@ public class UpdateProductionOrderPostpressUseCase {
             OutsourcedItemUsagesApplier outsourcedItemUsagesApplier,
             FinishRepositoryPort finishRepository,
             FinishingProcessRepositoryPort finishingProcessRepository,
-            ProductionOrderCostingCoordinator costing
+            ProductionOrderCostingCoordinator costing,
+            PostpressThousandRateRepositoryPort thousandRateRepository
     ) {
         this.support = support;
         this.operatorsApplier = operatorsApplier;
@@ -54,6 +61,7 @@ public class UpdateProductionOrderPostpressUseCase {
         this.finishRepository = finishRepository;
         this.finishingProcessRepository = finishingProcessRepository;
         this.costing = costing;
+        this.thousandRateRepository = thousandRateRepository;
     }
 
     @Transactional
@@ -199,13 +207,28 @@ public class UpdateProductionOrderPostpressUseCase {
                 line.setCliche(null);
             }
 
-            BigDecimal calculated = isNonNegative(input.calculatedPrice())
-                    ? ProductionOrderCalculator.money(input.calculatedPrice())
-                    : ProductionOrderCalculator.calculatePostpressPrice(
-                            line.getValuePerCm2(),
-                            line.getAreaFactor(),
-                            line.getGoodSizes()
-                    );
+            String pricingMode = normalizePricingMode(input.pricingMode());
+            line.setPricingMode(pricingMode);
+            BigDecimal calculated;
+            if (PRICING_THOUSAND.equals(pricingMode)) {
+                if (line.getCatalogItemId() == null) {
+                    continue;
+                }
+                BigDecimal thousandCalculated = applyThousandRate(companyId, type, line, input, errors, recordIndex, i);
+                if (thousandCalculated == null) {
+                    continue;
+                }
+                calculated = thousandCalculated;
+            } else {
+                line.setThousandRateId(null);
+                calculated = isNonNegative(input.calculatedPrice())
+                        ? ProductionOrderCalculator.money(input.calculatedPrice())
+                        : ProductionOrderCalculator.calculatePostpressPrice(
+                                line.getValuePerCm2(),
+                                line.getAreaFactor(),
+                                line.getGoodSizes()
+                        );
+            }
             line.setCalculatedPrice(calculated);
             boolean min = ProductionOrderCalculator.appliesMinCost(calculated, line.getMinCost());
             line.setAppliedMinCost(min);
@@ -266,6 +289,55 @@ public class UpdateProductionOrderPostpressUseCase {
         line.setItemName(process.getName());
         line.setValuePerCm2(isNonNegative(input.valuePerCm2()) ? input.valuePerCm2() : process.getValuePerCm2());
         line.setMinCost(isNonNegative(input.minCost()) ? input.minCost() : process.getMinCost());
+    }
+
+    private static String normalizePricingMode(String value) {
+        return value != null && PRICING_THOUSAND.equalsIgnoreCase(value.trim()) ? PRICING_THOUSAND : PRICING_CM2;
+    }
+
+    /**
+     * Línea cobrada con Tarifas por millar. El precio que envía el frontend se respeta (igual que en cm²);
+     * si falta, se calcula con los tramos vigentes. Devuelve el precio calculado o null si hubo error.
+     */
+    private BigDecimal applyThousandRate(
+            String companyId,
+            PostpressType type,
+            PostpressLine line,
+            UpdateProductionOrderPostpressCommand.PostpressLineInput input,
+            List<String> errors,
+            int recordIndex,
+            int lineIndex
+    ) {
+        String prefix = "records[" + recordIndex + "].lines[" + lineIndex + "]";
+        line.setValuePerCm2(BigDecimal.ZERO);
+        String rateId = input.thousandRateId() == null || input.thousandRateId().isBlank()
+                ? null : input.thousandRateId().trim();
+        if (rateId != null) {
+            boolean valid = thousandRateRepository.findById(rateId)
+                    .filter(rate -> companyId.equals(rate.companyId()) && rate.postpressType() == type)
+                    .isPresent();
+            if (!valid) {
+                errors.add(prefix + ".thousandRateId: tarifa por millar no encontrada");
+                return null;
+            }
+        }
+        PostpressThousandChargeCalculator.Charge charge = null;
+        if (!isNonNegative(input.calculatedPrice()) || !isNonNegative(input.minCost()) || rateId == null) {
+            int units = line.getGoodSizes() == null ? 0 : line.getGoodSizes();
+            try {
+                charge = PostpressThousandChargeCalculator.calculate(
+                        thousandRateRepository.findAllByCompanyId(companyId, type),
+                        line.getCatalogItemId(), line.getItemName(), units);
+            } catch (PostpressThousandChargeCalculator.MissingThousandRateException ex) {
+                errors.add(prefix + ": " + ex.getMessage());
+                return null;
+            }
+        }
+        line.setThousandRateId(rateId != null ? rateId : charge.firstRateId());
+        line.setMinCost(isNonNegative(input.minCost()) ? input.minCost() : charge.minimum());
+        return isNonNegative(input.calculatedPrice())
+                ? ProductionOrderCalculator.money(input.calculatedPrice())
+                : ProductionOrderCalculator.money(charge.calculated());
     }
 
     private static boolean isNonNegative(BigDecimal value) {

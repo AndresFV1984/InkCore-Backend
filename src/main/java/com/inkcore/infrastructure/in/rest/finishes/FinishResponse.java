@@ -30,7 +30,10 @@ public record FinishResponse(
         boolean state,
 
         @Schema(description = "Fecha de registro", example = "2026-07-28")
-        LocalDate creationDate
+        LocalDate creationDate,
+
+        @Schema(description = "true = en producción se cobra con Tarifas por millar (no por cm²)", example = "false")
+        boolean appliesThousandRate
 ) {
     public static FinishResponse from(Finish f) {
         return new FinishResponse(
@@ -41,7 +44,8 @@ public record FinishResponse(
                 f.getValuePerCm2(),
                 f.isQuickAccess(),
                 f.isState(),
-                f.getCreationDate()
+                f.getCreationDate(),
+                f.isAppliesThousandRate()
         );
     }
 }

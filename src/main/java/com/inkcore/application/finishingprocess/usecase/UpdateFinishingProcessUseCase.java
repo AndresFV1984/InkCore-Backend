@@ -37,6 +37,9 @@ public class UpdateFinishingProcessUseCase {
                 command.quickAccess(),
                 command.state()
         );
+        if (command.appliesThousandRate() != null) {
+            updated = updated.withAppliesThousandRate(command.appliesThousandRate());
+        }
         return finishingProcessRepository.save(updated);
     }
 

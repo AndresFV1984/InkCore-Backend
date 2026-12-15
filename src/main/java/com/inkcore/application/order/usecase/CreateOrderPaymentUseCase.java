@@ -84,6 +84,7 @@ public class CreateOrderPaymentUseCase {
         payment.setPaidAt(command.paidAt() == null ? now : command.paidAt());
         payment.setRegisteredBy(userId);
         payment.setNotes(command.notes());
+        payment.setReceiptNumber(blankToNull(command.receiptNumber()));
         payment.setCreatedAt(now);
 
         OrderPayment saved = paymentRepository.save(payment);
@@ -173,8 +174,33 @@ public class CreateOrderPaymentUseCase {
             LocalDateTime paidAt,
             String notes,
             String paymentConcept,
-            String cxcDocumentId
+            String cxcDocumentId,
+            /** Recibo de caja RC-{n} cuando el pago llega repartido desde el cliente (null = pago de una OP). */
+            String receiptNumber
     ) {
+        public CreateOrderPaymentCommand(
+                String productionOrderId,
+                BigDecimal amount,
+                String paymentType,
+                String paymentMethod,
+                String reference,
+                String withholdingType,
+                BigDecimal withholdingBase,
+                BigDecimal withholdingRate,
+                String certificateRef,
+                String invoiceId,
+                LocalDateTime paidAt,
+                String notes,
+                String paymentConcept,
+                String cxcDocumentId
+        ) {
+            this(
+                    productionOrderId, amount, paymentType, paymentMethod, reference,
+                    withholdingType, withholdingBase, withholdingRate, certificateRef,
+                    invoiceId, paidAt, notes, paymentConcept, cxcDocumentId, null
+            );
+        }
+
         public CreateOrderPaymentCommand(
                 String productionOrderId,
                 BigDecimal amount,
@@ -192,7 +218,7 @@ public class CreateOrderPaymentUseCase {
             this(
                     productionOrderId, amount, paymentType, paymentMethod, reference,
                     withholdingType, withholdingBase, withholdingRate, certificateRef,
-                    invoiceId, paidAt, notes, null, null
+                    invoiceId, paidAt, notes, null, null, null
             );
         }
     }

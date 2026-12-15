@@ -21,6 +21,8 @@ public final class Finish {
     private final boolean quickAccess;
     private final boolean state;
     private final LocalDate creationDate;
+    /** True = en producción se cobra con Tarifas por millar (no por cm²). */
+    private boolean appliesThousandRate;
 
     private Finish(
             String finishId,
@@ -83,7 +85,18 @@ public final class Finish {
                 quickAccess,
                 state,
                 this.creationDate
-        );
+        ).withAppliesThousandRate(this.appliesThousandRate);
+    }
+
+    /** Copia con el indicador «Aplica tarifa por millar». */
+    public Finish withAppliesThousandRate(boolean value) {
+        Finish copy = new Finish(finishId, companyId, name, minCost, valuePerCm2, quickAccess, state, creationDate);
+        copy.appliesThousandRate = value;
+        return copy;
+    }
+
+    public boolean isAppliesThousandRate() {
+        return appliesThousandRate;
     }
 
     public static Finish reconstitute(

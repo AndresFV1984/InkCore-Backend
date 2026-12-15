@@ -21,6 +21,8 @@ public final class FinishingProcess {
     private final boolean quickAccess;
     private final boolean state;
     private final LocalDate creationDate;
+    /** True = en producción se cobra con Tarifas por millar (no por cm²). */
+    private boolean appliesThousandRate;
 
     private FinishingProcess(
             String finishingProcessId,
@@ -83,7 +85,19 @@ public final class FinishingProcess {
                 quickAccess,
                 state,
                 this.creationDate
-        );
+        ).withAppliesThousandRate(this.appliesThousandRate);
+    }
+
+    /** Copia con el indicador «Aplica tarifa por millar». */
+    public FinishingProcess withAppliesThousandRate(boolean value) {
+        FinishingProcess copy = new FinishingProcess(
+                finishingProcessId, companyId, name, minCost, valuePerCm2, quickAccess, state, creationDate);
+        copy.appliesThousandRate = value;
+        return copy;
+    }
+
+    public boolean isAppliesThousandRate() {
+        return appliesThousandRate;
     }
 
     public static FinishingProcess reconstitute(

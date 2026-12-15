@@ -20,12 +20,16 @@ CREATE TABLE IF NOT EXISTS indicolors.production_order_postpress_lines (
     positive                           BOOLEAN,  -- solo type=FINISHED_PRODUCT (Reserva UV)
     cliche                             BOOLEAN,  -- solo type=FINISHED_PRODUCT (Estampado)
 
+    pricing_mode                       CHARACTER VARYING(10)       NOT NULL DEFAULT 'CM2',  -- CM2 | THOUSAND
+    thousand_rate_id                   CHARACTER VARYING(64),  -- FK a postpress_thousand_rates (se agrega en V81)
+
     created_at                         TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
 
     CONSTRAINT production_order_postpress_lines_pkey PRIMARY KEY (production_order_postpress_line_id),
     CONSTRAINT production_order_postpress_lines_company_fk FOREIGN KEY (company_id) REFERENCES indicolors.companies (company_id),
     CONSTRAINT production_order_postpress_lines_record_fk FOREIGN KEY (record_id) REFERENCES indicolors.production_order_postpress_records (production_order_postpress_record_id) ON DELETE CASCADE,
-    CONSTRAINT production_order_postpress_lines_source_check CHECK (source IN ('catalog','quick-access'))
+    CONSTRAINT production_order_postpress_lines_source_check CHECK (source IN ('catalog','quick-access')),
+    CONSTRAINT production_order_postpress_lines_pricing_mode_check CHECK (pricing_mode IN ('CM2','THOUSAND'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_production_order_postpress_lines_company_id ON indicolors.production_order_postpress_lines (company_id);
@@ -49,6 +53,8 @@ COMMENT ON COLUMN indicolors.production_order_postpress_lines.charged_price IS '
 COMMENT ON COLUMN indicolors.production_order_postpress_lines.applied_min_cost IS 'True si se cobró el costo mínimo del catálogo en vez del precio calculado';
 COMMENT ON COLUMN indicolors.production_order_postpress_lines.positive IS 'Solo aplica cuando el registro padre es type=FINISHED_PRODUCT y el ítem es Reserva UV';
 COMMENT ON COLUMN indicolors.production_order_postpress_lines.cliche IS 'Solo aplica cuando el registro padre es type=FINISHED_PRODUCT y el ítem es Estampado';
+COMMENT ON COLUMN indicolors.production_order_postpress_lines.pricing_mode IS 'Modo de cobro de la línea: CM2 (área × valor cm² × tamaños buenos) o THOUSAND (Tarifas por millar por tramos)';
+COMMENT ON COLUMN indicolors.production_order_postpress_lines.thousand_rate_id IS 'Primer tramo de la tarifa por millar usada (pricing_mode=THOUSAND); NULL en CM2';
 COMMENT ON COLUMN indicolors.production_order_postpress_lines.created_at IS 'Fecha y hora de creación del registro';
 
 GRANT ALL PRIVILEGES ON TABLE indicolors.production_order_postpress_lines TO indicolors_owner;

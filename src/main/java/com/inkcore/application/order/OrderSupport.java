@@ -85,6 +85,11 @@ public class OrderSupport {
         return "LIQ-" + paymentRepository.allocateNextPaymentSequence(companyId);
     }
 
+    /** Recibo de caja de cliente (pago repartido entre varias CxC). */
+    public String nextReceiptNumber(String companyId) {
+        return "RC-" + paymentRepository.allocateNextReceiptSequence(companyId);
+    }
+
     public String nextNegotiatedAdditionNumber(String companyId) {
         return "ADN-" + negotiatedAdditionRepository.allocateNextSequence(companyId);
     }

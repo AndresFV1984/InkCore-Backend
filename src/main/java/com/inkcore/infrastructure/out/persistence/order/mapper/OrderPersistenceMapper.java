@@ -119,6 +119,7 @@ public final class OrderPersistenceMapper {
         entity.setPaidAt(payment.getPaidAt());
         entity.setRegisteredBy(payment.getRegisteredBy());
         entity.setNotes(payment.getNotes());
+        entity.setReceiptNumber(payment.getReceiptNumber());
         entity.setCreatedAt(payment.getCreatedAt());
     }
 
@@ -143,6 +144,7 @@ public final class OrderPersistenceMapper {
         payment.setPaidAt(entity.getPaidAt());
         payment.setRegisteredBy(entity.getRegisteredBy());
         payment.setNotes(entity.getNotes());
+        payment.setReceiptNumber(entity.getReceiptNumber());
         payment.setCreatedAt(entity.getCreatedAt());
         return payment;
     }

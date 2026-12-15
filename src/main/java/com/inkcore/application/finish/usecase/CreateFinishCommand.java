@@ -8,6 +8,18 @@ public record CreateFinishCommand(
         BigDecimal minCost,
         BigDecimal valuePerCm2,
         Boolean quickAccess,
-        Boolean state
+        Boolean state,
+        /** null = no cambia (al crear: false). */
+        Boolean appliesThousandRate
 ) {
+    public CreateFinishCommand(
+            String companyId,
+            String name,
+            BigDecimal minCost,
+            BigDecimal valuePerCm2,
+            Boolean quickAccess,
+            Boolean state
+    ) {
+        this(companyId, name, minCost, valuePerCm2, quickAccess, state, null);
+    }
 }

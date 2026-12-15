@@ -20,6 +20,7 @@ public class FinishPersistenceMapper {
         e.setMinCost(finish.getMinCost());
         e.setValuePerCm2(finish.getValuePerCm2());
         e.setQuickAccess(finish.isQuickAccess());
+        e.setAppliesThousandRate(finish.isAppliesThousandRate());
         e.setState(finish.isState());
         e.setCreationDate(finish.getCreationDate());
     }
@@ -34,6 +35,6 @@ public class FinishPersistenceMapper {
                 entity.isQuickAccess(),
                 entity.isState(),
                 entity.getCreationDate()
-        );
+        ).withAppliesThousandRate(entity.isAppliesThousandRate());
     }
 }

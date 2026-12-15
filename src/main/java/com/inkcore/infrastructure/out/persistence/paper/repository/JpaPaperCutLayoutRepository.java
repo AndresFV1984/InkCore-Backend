@@ -9,4 +9,9 @@ public interface JpaPaperCutLayoutRepository extends JpaRepository<PaperCutLayou
 
     List<PaperCutLayoutEntity> findAllByCompanyIdAndPaperIdOrderByCreatedAtAsc(
             String companyId, String paperId);
+
+    List<PaperCutLayoutEntity> findAllByCompanyIdOrderByPaperIdAscCreatedAtAsc(String companyId);
+
+    List<PaperCutLayoutEntity> findAllByCompanyIdAndStateOrderByPaperIdAscCreatedAtAsc(
+            String companyId, boolean state);
 }

@@ -36,7 +36,11 @@ public record UpdateProductionOrderPostpressCommand(
             BigDecimal calculatedPrice,
             BigDecimal chargedPrice,
             Boolean positive,
-            Boolean cliche
+            Boolean cliche,
+            /** CM2 (default) o THOUSAND. */
+            String pricingMode,
+            /** Primer tramo de la tarifa por millar usada (THOUSAND). */
+            String thousandRateId
     ) {
     }
 }

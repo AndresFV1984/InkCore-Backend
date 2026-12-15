@@ -38,6 +38,9 @@ public class FinishEntity implements Persistable<String> {
     @Column(name = "quick_access", nullable = false)
     private boolean quickAccess;
 
+    @Column(name = "applies_thousand_rate", nullable = false)
+    private boolean appliesThousandRate;
+
     @Column(nullable = false)
     private boolean state;
 
@@ -125,5 +128,13 @@ public class FinishEntity implements Persistable<String> {
 
     public void setCreationDate(LocalDate creationDate) {
         this.creationDate = creationDate;
+    }
+
+    public boolean isAppliesThousandRate() {
+        return appliesThousandRate;
+    }
+
+    public void setAppliesThousandRate(boolean appliesThousandRate) {
+        this.appliesThousandRate = appliesThousandRate;
     }
 }

@@ -23,6 +23,16 @@ public interface JpaOrderPaymentRepository extends JpaRepository<OrderPaymentEnt
             String productionOrderId
     );
 
+    List<OrderPaymentEntity> findAllByCompanyIdAndReceiptNumberOrderByPaidAtAsc(
+            String companyId,
+            String receiptNumber
+    );
+
+    List<OrderPaymentEntity> findAllByCompanyIdAndClientIdAndReceiptNumberIsNotNullOrderByPaidAtDesc(
+            String companyId,
+            String clientId
+    );
+
     boolean existsByCompanyIdAndReversedPaymentIdAndPaymentType(
             String companyId,
             String reversedPaymentId,

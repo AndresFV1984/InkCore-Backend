@@ -845,7 +845,11 @@ public record ProductionOrderResponse(
             BigDecimal pantoneRateGripperFlipPrice,
             BigDecimal pantoneRateSquareFlipPrice,
             BigDecimal pantoneCalculatedThousands,
-            BigDecimal pantonePrintingPrice
+            BigDecimal pantonePrintingPrice,
+            @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Color básico")
+            String printingThousandRateId,
+            @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Pantone")
+            String pantonePrintingThousandRateId
     ) {
         static PrintEntryResponse from(PrintEntry e) {
             return new PrintEntryResponse(
@@ -871,7 +875,9 @@ public record ProductionOrderResponse(
                     e.getPantoneRateGripperFlipPrice(),
                     e.getPantoneRateSquareFlipPrice(),
                     e.getPantoneCalculatedThousands(),
-                    e.getPantonePrintingPrice()
+                    e.getPantonePrintingPrice(),
+                    e.getPrintingThousandRateId(),
+                    e.getPantonePrintingThousandRateId()
             );
         }
     }
@@ -909,7 +915,9 @@ public record ProductionOrderResponse(
             BigDecimal chargedPrice,
             Boolean appliedMinCost,
             Boolean positive,
-            Boolean cliche
+            Boolean cliche,
+            @Schema(description = "CM2 = área × valor cm²; THOUSAND = Tarifas por millar") String pricingMode,
+            @Schema(description = "Primer tramo de la tarifa por millar usada (THOUSAND)") String thousandRateId
     ) {
         static PostpressLineResponse from(PostpressLine l) {
             return new PostpressLineResponse(
@@ -925,7 +933,9 @@ public record ProductionOrderResponse(
                     l.getChargedPrice(),
                     l.isAppliedMinCost(),
                     l.getPositive(),
-                    l.getCliche()
+                    l.getCliche(),
+                    l.getPricingMode() == null ? "CM2" : l.getPricingMode(),
+                    l.getThousandRateId()
             );
         }
     }

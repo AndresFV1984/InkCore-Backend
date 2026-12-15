@@ -58,6 +58,15 @@ public class OrderPaymentApplicationPersistenceAdapter implements OrderPaymentAp
     }
 
     @Override
+    public List<OrderPaymentApplication> findAllByCxcDocumentId(String companyId, String cxcDocumentId) {
+        return repository
+                .findAllByCompanyIdAndCxcDocumentIdOrderByAppliedAtAscCreatedAtAsc(companyId, cxcDocumentId)
+                .stream()
+                .map(OrderPersistenceMapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<OrderPaymentApplication> findActiveFavorByProductionOrderId(
             String companyId,
             String productionOrderId

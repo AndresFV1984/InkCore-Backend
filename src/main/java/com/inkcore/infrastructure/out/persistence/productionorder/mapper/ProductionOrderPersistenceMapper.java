@@ -577,6 +577,8 @@ public class ProductionOrderPersistenceMapper {
         entry.setReverseInks(entity.getReverseInks());
         entry.setBasicFlipType(FlipType.fromValue(entity.getBasicFlipType()));
         entry.setBasicThousandRateId(entity.getBasicThousandRateId());
+        entry.setPrintingThousandRateId(entity.getPrintingThousandRateId());
+        entry.setPantonePrintingThousandRateId(entity.getPantonePrintingThousandRateId());
         entry.setBasicRateName(entity.getBasicRateName());
         entry.setBasicRatePrice(entity.getBasicRatePrice());
         entry.setBasicRateGripperFlipPrice(entity.getBasicRateGripperFlipPrice());
@@ -607,6 +609,8 @@ public class ProductionOrderPersistenceMapper {
         entity.setReverseInks(new ArrayList<>(entry.getReverseInks()));
         entity.setBasicFlipType(FlipType.toValue(entry.getBasicFlipType()));
         entity.setBasicThousandRateId(entry.getBasicThousandRateId());
+        entity.setPrintingThousandRateId(entry.getPrintingThousandRateId());
+        entity.setPantonePrintingThousandRateId(entry.getPantonePrintingThousandRateId());
         entity.setBasicRateName(entry.getBasicRateName());
         entity.setBasicRatePrice(entry.getBasicRatePrice());
         entity.setBasicRateGripperFlipPrice(entry.getBasicRateGripperFlipPrice());
@@ -669,6 +673,8 @@ public class ProductionOrderPersistenceMapper {
         line.setAppliedMinCost(entity.isAppliedMinCost());
         line.setPositive(entity.getPositive());
         line.setCliche(entity.getCliche());
+        line.setPricingMode(entity.getPricingMode());
+        line.setThousandRateId(entity.getThousandRateId());
         return line;
     }
 
@@ -689,6 +695,8 @@ public class ProductionOrderPersistenceMapper {
         entity.setAppliedMinCost(line.isAppliedMinCost());
         entity.setPositive(line.getPositive());
         entity.setCliche(line.getCliche());
+        entity.setPricingMode(line.getPricingMode() == null ? "CM2" : line.getPricingMode());
+        entity.setThousandRateId(line.getThousandRateId());
         entity.setCreatedAt(now);
         return entity;
     }

@@ -51,7 +51,9 @@ public record UpdateProductionOrderPrintingCommand(
             BigDecimal pantoneRateGripperFlipPrice,
             BigDecimal pantoneRateSquareFlipPrice,
             BigDecimal pantoneCalculatedThousands,
-            BigDecimal pantonePrintingPrice
+            BigDecimal pantonePrintingPrice,
+            String printingThousandRateId,
+            String pantonePrintingThousandRateId
     ) {
     }
 }

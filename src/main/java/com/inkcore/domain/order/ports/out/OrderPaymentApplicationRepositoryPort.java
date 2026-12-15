@@ -15,6 +15,9 @@ public interface OrderPaymentApplicationRepositoryPort {
 
     List<OrderPaymentApplication> findByCxcDocumentId(String companyId, String cxcDocumentId);
 
+    /** Todas las aplicaciones de la CxC (activas y reversadas), en orden de aplicación. */
+    List<OrderPaymentApplication> findAllByCxcDocumentId(String companyId, String cxcDocumentId);
+
     List<OrderPaymentApplication> findActiveFavorByProductionOrderId(String companyId, String productionOrderId);
 
     BigDecimal sumActiveFavor(String companyId, String productionOrderId);

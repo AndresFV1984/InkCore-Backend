@@ -77,6 +77,9 @@ public class OrderPaymentEntity implements Persistable<String> {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "receipt_number", length = 32)
+    private String receiptNumber;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -130,6 +133,8 @@ public class OrderPaymentEntity implements Persistable<String> {
     public void setRegisteredBy(String registeredBy) { this.registeredBy = registeredBy; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getReceiptNumber() { return receiptNumber; }
+    public void setReceiptNumber(String receiptNumber) { this.receiptNumber = receiptNumber; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

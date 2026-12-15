@@ -26,6 +26,8 @@ public final class OrderPayment {
     private LocalDateTime paidAt;
     private String registeredBy;
     private String notes;
+    /** Recibo de caja RC-{n} que agrupa liquidaciones de un pago repartido entre varias CxC. */
+    private String receiptNumber;
     private LocalDateTime createdAt;
 
     public OrderPayment() {
@@ -73,6 +75,8 @@ public final class OrderPayment {
     public void setRegisteredBy(String registeredBy) { this.registeredBy = registeredBy; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getReceiptNumber() { return receiptNumber; }
+    public void setReceiptNumber(String receiptNumber) { this.receiptNumber = receiptNumber; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

@@ -22,6 +22,10 @@ public final class PrintEntry {
 
     private FlipType basicFlipType = FlipType.NO_FLIP;
     private String basicThousandRateId;
+    /** Primer tramo de la tarifa por millar de Impresión usada (printing_thousand_rates). */
+    private String printingThousandRateId;
+    /** Tarifa por millar de Pantone (primer tramo); printingThousandRateId es la de Color básico. */
+    private String pantonePrintingThousandRateId;
     private String basicRateName;
     private BigDecimal basicRatePrice;
     private BigDecimal basicRateGripperFlipPrice;
@@ -258,5 +262,21 @@ public final class PrintEntry {
     @Override
     public int hashCode() {
         return Objects.hash(printEntryId);
+    }
+
+    public String getPrintingThousandRateId() {
+        return printingThousandRateId;
+    }
+
+    public void setPrintingThousandRateId(String printingThousandRateId) {
+        this.printingThousandRateId = printingThousandRateId;
+    }
+
+    public String getPantonePrintingThousandRateId() {
+        return pantonePrintingThousandRateId;
+    }
+
+    public void setPantonePrintingThousandRateId(String pantonePrintingThousandRateId) {
+        this.pantonePrintingThousandRateId = pantonePrintingThousandRateId;
     }
 }

@@ -42,6 +42,8 @@ No usar sinónimos fuera de esta tabla (`create`, `fetch`, etc.).
 | PUT | `/api/v1/clients/update/{clientId}` | `updateClient` | Actualizar cliente (JWT; incluye `documentType`) |
 | GET | `/api/v1/clients/list` | `listClients` | Listar clientes (JWT) |
 | GET | `/api/v1/clients/get/{clientId}` | `getClient` | Cliente por ID (JWT) |
+| POST | `/api/v1/clients/{clientId}/payment-receipts` | `createClientPaymentReceipt` | Recibo de caja RC-{n}: pago del cliente repartido entre varias CxC (JWT) |
+| POST | `/api/v1/clients/{clientId}/payment-receipts/{receiptNumber}/reverse` | `reverseClientPaymentReceipt` | Anular recibo de caja completo (JWT) |
 | GET | `/api/v1/roles/list` | `listRoles` | Catálogo de roles (ADMIN) |
 | GET | `/api/v1/permissions/list` | `listPermissions` | Catálogo de permisos (ADMIN) |
 | POST | `/api/v1/color-conversions/convert` | `convertColorSpace` | Convertir RGB→CMYK (multipart; iccProfile catálogo FOGRA/GRACoL/SWOP; ajustes opcionales; JWT) |

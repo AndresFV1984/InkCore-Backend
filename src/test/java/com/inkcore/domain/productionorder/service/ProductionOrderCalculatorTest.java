@@ -57,6 +57,8 @@ class ProductionOrderCalculatorTest {
     void inkCountsMatchColors() {
         assertTrue(ProductionOrderCalculator.inkCountsMatchColors(2, 2, "4 COLORES"));
         assertFalse(ProductionOrderCalculator.inkCountsMatchColors(1, 1, "4"));
+        assertTrue(ProductionOrderCalculator.inkCountsMatchColors(4, 4, "4", true));
+        assertFalse(ProductionOrderCalculator.inkCountsMatchColors(4, 0, "4", true));
     }
 
     @Test

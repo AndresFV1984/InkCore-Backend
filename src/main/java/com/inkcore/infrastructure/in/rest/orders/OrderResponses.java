@@ -5,6 +5,10 @@ import com.inkcore.application.order.usecase.CreateCxcFromAdditionUseCase;
 import com.inkcore.application.order.usecase.CreateNegotiatedAdditionUseCase;
 import com.inkcore.application.order.usecase.CreateOrderDeliveryUseCase;
 import com.inkcore.application.order.usecase.CreateOrderPaymentUseCase;
+import com.inkcore.application.order.usecase.CreateClientPaymentReceiptUseCase;
+import com.inkcore.application.order.usecase.ReverseClientPaymentReceiptUseCase;
+import com.inkcore.application.order.usecase.GetClientPaymentReceiptUseCase;
+import com.inkcore.application.order.usecase.ListClientPaymentReceiptsUseCase;
 import com.inkcore.application.order.usecase.GetClientAccountsReceivableUseCase;
 import com.inkcore.application.order.usecase.GetOrderAccountsReceivableUseCase;
 import com.inkcore.application.order.usecase.GetOrderAvailabilityUseCase;
@@ -428,7 +432,10 @@ public final class OrderResponses {
             @Schema(example = "2026-09-05T16:00:00") String paidAt,
             @Schema(description = "Usuario autenticado que registró el movimiento", example = "operator-seed-003")
             String registeredBy,
-            String notes
+            String notes,
+            @Schema(description = "Recibo de caja (RC-{n}) si el pago se repartió entre varias CxC del cliente; "
+                    + "null si se registró desde una OP", example = "RC-4", nullable = true)
+            String receiptNumber
     ) {
         public static PaymentResponse from(OrderPayment payment) {
             return new PaymentResponse(
@@ -450,7 +457,184 @@ public final class OrderResponses {
                     payment.getInvoiceId(),
                     payment.getPaidAt() == null ? null : payment.getPaidAt().toString(),
                     payment.getRegisteredBy(),
-                    payment.getNotes()
+                    payment.getNotes(),
+                    payment.getReceiptNumber()
+            );
+        }
+    }
+
+    @Schema(name = "ClientPaymentReceiptLineResponse",
+            description = "Una CxC del recibo de caja: abono LIQ creado y estado/saldo de la CxC después del pago.")
+    public record ClientPaymentReceiptLineResponse(
+            @Schema(example = "cxc-uuid-001") String cxcDocumentId,
+            @Schema(example = "CXC-12") String cxcNumber,
+            @Schema(example = "ef658d09-bf30-43de-ba7a-edd0f14a61bd") String productionOrderId,
+            @Schema(allowableValues = {"entrega", "extra"}) String concept,
+            @Schema(description = "Valor aplicado a esta CxC", example = "150000.00") BigDecimal amountApplied,
+            @Schema(description = "Saldo de la CxC después del pago", example = "0.00") BigDecimal remaining,
+            @Schema(allowableValues = {"pendiente", "parcial", "pagada", "anulada"}, example = "pagada") String status,
+            PaymentResponse payment
+    ) {
+        public static ClientPaymentReceiptLineResponse from(CreateClientPaymentReceiptUseCase.ReceiptLine line) {
+            var doc = line.cxcDocument();
+            return new ClientPaymentReceiptLineResponse(
+                    doc.getCxcDocumentId(),
+                    doc.getCxcNumber(),
+                    doc.getProductionOrderId(),
+                    doc.getConcept().getDbValue(),
+                    line.payment().payment().getAmount(),
+                    line.remaining(),
+                    doc.getStatus().getDbValue(),
+                    PaymentResponse.from(line.payment().payment())
+            );
+        }
+    }
+
+    @Schema(name = "ClientPaymentReceiptResponse",
+            description = "Recibo de caja RC-{n}: un pago del cliente repartido entre varias CxC (una LIQ por CxC).")
+    public record ClientPaymentReceiptResponse(
+            @Schema(example = "RC-4") String receiptNumber,
+            String clientId,
+            @Schema(description = "Valor recibido", example = "350000.00") BigDecimal amount,
+            List<ClientPaymentReceiptLineResponse> lines
+    ) {
+        public static ClientPaymentReceiptResponse from(CreateClientPaymentReceiptUseCase.ReceiptResult result) {
+            return new ClientPaymentReceiptResponse(
+                    result.receiptNumber(),
+                    result.clientId(),
+                    result.amount(),
+                    result.lines().stream().map(ClientPaymentReceiptLineResponse::from).toList()
+            );
+        }
+    }
+
+    @Schema(name = "ClientPaymentReceiptReversalResponse",
+            description = "Anulación de un recibo de caja: una reversión LIQ por cada abono vigente del recibo.")
+    public record ClientPaymentReceiptReversalResponse(
+            @Schema(example = "RC-4") String receiptNumber,
+            String clientId,
+            List<PaymentResponse> reversals
+    ) {
+        public static ClientPaymentReceiptReversalResponse from(
+                ReverseClientPaymentReceiptUseCase.ReverseReceiptResult result
+        ) {
+            return new ClientPaymentReceiptReversalResponse(
+                    result.receiptNumber(),
+                    result.clientId(),
+                    result.reversals().stream().map(r -> PaymentResponse.from(r.payment())).toList()
+            );
+        }
+    }
+
+    @Schema(name = "ClientPaymentReceiptSummaryResponse",
+            description = "Recibo de caja RC-{n} del cliente en el listado (para volver a imprimirlo).")
+    public record ClientPaymentReceiptSummaryResponse(
+            @Schema(example = "RC-4") String receiptNumber,
+            @Schema(example = "2026-12-10T10:00:00") String paidAt,
+            @Schema(description = "Valor recibido", example = "350000.00") BigDecimal amount,
+            @Schema(allowableValues = {"efectivo", "transferencia", "cheque", "tarjeta", "otro"}) String paymentMethod,
+            @Schema(example = "TRF-88812") String reference,
+            @Schema(description = "CxC pagadas con el recibo", example = "3") int cxcCount,
+            @Schema(example = "[\"OP-4\", \"OP-5\"]") List<String> orderNumbers,
+            @Schema(allowableValues = {"vigente", "anulado", "anulado_parcial"}) String status
+    ) {
+        public static ClientPaymentReceiptSummaryResponse from(ListClientPaymentReceiptsUseCase.ReceiptSummary r) {
+            return new ClientPaymentReceiptSummaryResponse(
+                    r.receiptNumber(),
+                    r.paidAt() == null ? null : r.paidAt().toString(),
+                    r.amount(),
+                    r.paymentMethod(),
+                    r.reference(),
+                    r.cxcCount(),
+                    r.orderNumbers(),
+                    r.status()
+            );
+        }
+    }
+
+    @Schema(name = "ClientPaymentReceiptDetailLineResponse",
+            description = "Una CxC del recibo de caja con su saldo antes y después del recibo (histórico) y su anulación.")
+    public record ClientPaymentReceiptDetailLineResponse(
+            @Schema(example = "cxc-uuid-001") String cxcDocumentId,
+            @Schema(example = "CXC-12") String cxcNumber,
+            @Schema(example = "ef658d09-bf30-43de-ba7a-edd0f14a61bd") String productionOrderId,
+            @Schema(example = "OP-142") String orderNumber,
+            @Schema(example = "ODP-12") String odpNumber,
+            @Schema(allowableValues = {"entrega", "extra"}) String concept,
+            @Schema(description = "ENT-{n} o ADN-{n} que originó la CxC", example = "ENT-3") String sourceNumber,
+            @Schema(description = "Valor total de la CxC", example = "200000.00") BigDecimal cxcTotal,
+            @Schema(description = "Saldo de la CxC justo antes del recibo", example = "200000.00") BigDecimal balanceBefore,
+            @Schema(description = "Valor aplicado por el recibo", example = "150000.00") BigDecimal amountApplied,
+            @Schema(description = "Saldo de la CxC justo después del recibo", example = "50000.00") BigDecimal balanceAfter,
+            @Schema(description = "Saldo actual de la CxC", example = "50000.00") BigDecimal currentRemaining,
+            @Schema(allowableValues = {"pendiente", "parcial", "pagada", "anulada"}) String currentStatus,
+            @Schema(example = "LIQ-40") String paymentNumber,
+            @Schema(description = "La LIQ de esta línea fue anulada") boolean reversed,
+            @Schema(example = "LIQ-45") String reversalNumber,
+            @Schema(example = "2026-12-11T09:00:00") String reversedAt
+    ) {
+        public static ClientPaymentReceiptDetailLineResponse from(GetClientPaymentReceiptUseCase.ReceiptDetailLine line) {
+            var doc = line.cxcDocument();
+            var payment = line.payment();
+            var reversal = line.reversal();
+            return new ClientPaymentReceiptDetailLineResponse(
+                    doc == null ? null : doc.getCxcDocumentId(),
+                    doc == null ? null : doc.getCxcNumber(),
+                    payment.getProductionOrderId(),
+                    line.orderNumber(),
+                    line.odpNumber(),
+                    doc != null && doc.getConcept() != null
+                            ? doc.getConcept().getDbValue()
+                            : payment.getPaymentConcept() == null ? null : payment.getPaymentConcept().getDbValue(),
+                    line.sourceNumber(),
+                    doc == null ? null : doc.getTotal(),
+                    line.balanceBefore(),
+                    line.amountApplied(),
+                    line.balanceAfter(),
+                    line.currentRemaining(),
+                    line.currentStatus(),
+                    payment.getPaymentNumber(),
+                    reversal != null,
+                    reversal == null ? null : reversal.getPaymentNumber(),
+                    reversal == null || reversal.getCreatedAt() == null ? null : reversal.getCreatedAt().toString()
+            );
+        }
+    }
+
+    @Schema(name = "ClientPaymentReceiptDetailResponse",
+            description = "Recibo de caja RC-{n} para imprimir: datos del pago y una línea por CxC.")
+    public record ClientPaymentReceiptDetailResponse(
+            @Schema(example = "RC-4") String receiptNumber,
+            String clientId,
+            @Schema(example = "Distribuciones ACME") String clientName,
+            @Schema(example = "NIT") String clientDocumentType,
+            @Schema(example = "900123456-7") String clientIdentification,
+            @Schema(description = "Valor recibido", example = "350000.00") BigDecimal amount,
+            @Schema(allowableValues = {"efectivo", "transferencia", "cheque", "tarjeta", "otro"}) String paymentMethod,
+            @Schema(example = "TRF-88812") String reference,
+            @Schema(example = "2026-12-10T10:00:00") String paidAt,
+            @Schema(example = "Pago facturas noviembre") String notes,
+            String registeredBy,
+            @Schema(example = "Ana Gómez") String registeredByName,
+            @Schema(allowableValues = {"vigente", "anulado", "anulado_parcial"}) String status,
+            List<ClientPaymentReceiptDetailLineResponse> lines
+    ) {
+        public static ClientPaymentReceiptDetailResponse from(GetClientPaymentReceiptUseCase.ReceiptDetail detail) {
+            return new ClientPaymentReceiptDetailResponse(
+                    detail.receiptNumber(),
+                    detail.clientId(),
+                    detail.clientName(),
+                    detail.clientDocumentType(),
+                    detail.clientIdentification(),
+                    detail.amount(),
+                    detail.paymentMethod(),
+                    detail.reference(),
+                    detail.paidAt() == null ? null : detail.paidAt().toString(),
+                    detail.notes(),
+                    detail.registeredBy(),
+                    detail.registeredByName(),
+                    detail.status(),
+                    detail.lines().stream().map(ClientPaymentReceiptDetailLineResponse::from).toList()
             );
         }
     }

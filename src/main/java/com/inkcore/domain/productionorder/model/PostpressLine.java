@@ -29,6 +29,11 @@ public final class PostpressLine {
     private Boolean positive;
     private Boolean cliche;
 
+    /** CM2 (área × valor cm²) o THOUSAND (Tarifas por millar). Null = CM2. */
+    private String pricingMode;
+    /** Primer tramo de la tarifa por millar usada (THOUSAND). */
+    private String thousandRateId;
+
     public PostpressLine() {
         this.lineId = UUID.randomUUID().toString();
     }
@@ -151,6 +156,22 @@ public final class PostpressLine {
 
     public void setCliche(Boolean cliche) {
         this.cliche = cliche;
+    }
+
+    public String getPricingMode() {
+        return pricingMode;
+    }
+
+    public void setPricingMode(String pricingMode) {
+        this.pricingMode = pricingMode;
+    }
+
+    public String getThousandRateId() {
+        return thousandRateId;
+    }
+
+    public void setThousandRateId(String thousandRateId) {
+        this.thousandRateId = thousandRateId;
     }
 
     @Override

@@ -352,7 +352,8 @@ public class FinishController {
                 request.minCost(),
                 request.valuePerCm2(),
                 request.quickAccess(),
-                request.state()
+                request.state(),
+                request.appliesThousandRate()
         );
     }
 
@@ -363,7 +364,8 @@ public class FinishController {
                 request.minCost(),
                 request.valuePerCm2(),
                 Boolean.TRUE.equals(request.quickAccess()),
-                Boolean.TRUE.equals(request.state())
+                Boolean.TRUE.equals(request.state()),
+                request.appliesThousandRate()
         );
     }
 }

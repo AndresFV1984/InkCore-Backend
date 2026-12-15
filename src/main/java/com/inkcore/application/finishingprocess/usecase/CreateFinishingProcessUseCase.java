@@ -39,7 +39,7 @@ public class CreateFinishingProcessUseCase {
                 quickAccess,
                 state,
                 LocalDate.now(clock)
-        );
+        ).withAppliesThousandRate(Boolean.TRUE.equals(command.appliesThousandRate()));
         return finishingProcessRepository.save(process);
     }
 

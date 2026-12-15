@@ -13,6 +13,8 @@ import com.inkcore.domain.productionorder.model.ProductionOrderStage;
 import com.inkcore.domain.productionorder.service.ProductionOrderCalculator;
 import com.inkcore.domain.shared.exception.ResourceNotFoundException;
 import com.inkcore.domain.thousandrate.model.ThousandRate;
+import com.inkcore.domain.printingrate.model.PrintingThousandRate;
+import com.inkcore.domain.printingrate.ports.out.PrintingThousandRateRepositoryPort;
 import com.inkcore.domain.thousandrate.ports.out.ThousandRateRepositoryPort;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,7 @@ public class UpdateProductionOrderPrintingUseCase {
     private final OutsourcedStagesApplier outsourcedStagesApplier;
     private final OutsourcedItemUsagesApplier outsourcedItemUsagesApplier;
     private final ThousandRateRepositoryPort thousandRateRepository;
+    private final PrintingThousandRateRepositoryPort printingThousandRateRepository;
     private final InkEstimateAssetRelocationService inkEstimateAssetRelocation;
     private final ProductionOrderCostingCoordinator costing;
 
@@ -44,6 +47,7 @@ public class UpdateProductionOrderPrintingUseCase {
             OutsourcedStagesApplier outsourcedStagesApplier,
             OutsourcedItemUsagesApplier outsourcedItemUsagesApplier,
             ThousandRateRepositoryPort thousandRateRepository,
+            PrintingThousandRateRepositoryPort printingThousandRateRepository,
             InkEstimateAssetRelocationService inkEstimateAssetRelocation,
             ProductionOrderCostingCoordinator costing
     ) {
@@ -52,6 +56,7 @@ public class UpdateProductionOrderPrintingUseCase {
         this.outsourcedStagesApplier = outsourcedStagesApplier;
         this.outsourcedItemUsagesApplier = outsourcedItemUsagesApplier;
         this.thousandRateRepository = thousandRateRepository;
+        this.printingThousandRateRepository = printingThousandRateRepository;
         this.inkEstimateAssetRelocation = inkEstimateAssetRelocation;
         this.costing = costing;
     }
@@ -198,9 +203,12 @@ public class UpdateProductionOrderPrintingUseCase {
             var input = inputs.get(i);
             int shots = Objects.requireNonNullElse(input.shotsInkCount(), 0);
             int reverse = Objects.requireNonNullElse(input.reverseInkCount(), 0);
-            if (!ProductionOrderCalculator.inkCountsMatchColors(shots, reverse, plate.getColors())) {
-                errors.add("prints[" + printIndex + "].entries[" + i
-                        + "]: la suma de tintas tiro+retiro debe igualar colors de la plancha");
+            boolean withFlip = FlipType.fromValue(input.basicFlipType()) != FlipType.NO_FLIP
+                    || FlipType.fromValue(input.pantoneFlipType()) != FlipType.NO_FLIP;
+            if (!ProductionOrderCalculator.inkCountsMatchColors(shots, reverse, plate.getColors(), withFlip)) {
+                errors.add("prints[" + printIndex + "].entries[" + i + "]: " + (withFlip
+                        ? "con volteo, tiro y retiro deben llevar cada uno los colores de la plancha"
+                        : "sin volteo, la suma de tintas tiro+retiro debe igualar colors de la plancha"));
             }
 
             FlipType pantoneFlip = FlipType.fromValue(input.pantoneFlipType());
@@ -225,6 +233,9 @@ public class UpdateProductionOrderPrintingUseCase {
             entry.setPantoneFlipType(pantoneFlip);
             entry.setClientSuppliesPantoneInk(input.clientSuppliesPantoneInk());
             entry.setPantoneInkChargePrice(input.pantoneInkChargePrice());
+            entry.setPrintingThousandRateId(resolvePrintingRateId(companyId, input.printingThousandRateId()));
+            entry.setPantonePrintingThousandRateId(
+                    resolvePrintingRateId(companyId, input.pantonePrintingThousandRateId()));
 
             applyThousandRate(
                     companyId,
@@ -369,6 +380,18 @@ public class UpdateProductionOrderPrintingUseCase {
                     : ProductionOrderCalculator.calculatePrintingPrice(thousands, flipPrice);
             entry.setPantonePrintingPrice(printingPrice);
         }
+    }
+
+    /** Valida que el tramo de la tarifa de Impresión exista y sea de la empresa. */
+    private String resolvePrintingRateId(String companyId, String rateId) {
+        if (rateId == null || rateId.isBlank()) {
+            return null;
+        }
+        PrintingThousandRate rate = printingThousandRateRepository.findById(rateId.trim())
+                .filter(r -> companyId.equals(r.companyId()))
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "PRINTING_THOUSAND_RATE_NOT_FOUND", "Tarifa por millar de impresión no encontrada"));
+        return rate.printingThousandRateId();
     }
 
     private static boolean isNonNegative(BigDecimal value) {

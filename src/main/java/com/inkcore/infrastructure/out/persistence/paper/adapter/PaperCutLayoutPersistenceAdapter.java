@@ -48,6 +48,15 @@ public class PaperCutLayoutPersistenceAdapter implements PaperCutLayoutRepositor
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<PaperCutLayout> findAllByCompany(String companyId, Boolean state) {
+        List<PaperCutLayoutEntity> rows = state == null
+                ? repository.findAllByCompanyIdOrderByPaperIdAscCreatedAtAsc(companyId)
+                : repository.findAllByCompanyIdAndStateOrderByPaperIdAscCreatedAtAsc(companyId, state);
+        return rows.stream().map(mapper::toCutLayoutDomain).toList();
+    }
+
+    @Override
     @Transactional
     public void deleteById(String paperCutLayoutId) {
         repository.deleteById(paperCutLayoutId);

@@ -10,6 +10,15 @@ import com.inkcore.infrastructure.in.rest.envelope.ApiResponseFactory;
 import com.inkcore.infrastructure.in.rest.envelope.ApiSuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.openapi.ApiErrorResponses;
 import com.inkcore.infrastructure.in.rest.openapi.ApiSecuredErrorResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.springframework.http.MediaType;
+import com.inkcore.infrastructure.in.rest.openapi.CutChargeSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.CutRateDeleteSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.CutRateGroupSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.CutRateListSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.CutRateOptionsSuccessEnvelope;
+import com.inkcore.infrastructure.in.rest.openapi.CutRateSuccessEnvelope;
 import com.inkcore.infrastructure.in.rest.shared.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -78,6 +87,14 @@ public class CutRateController {
             summary = "Crea una tarifa de corte.",
             description = "La empresa se toma del token. Los rangos activos no pueden cruzarse (409 CUT_RATE_RANGE_OVERLAP)."
     )
+    @ApiResponse(
+            responseCode = "201",
+            description = "Tarifa de corte creada",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutRateResponse>> register(
@@ -97,6 +114,14 @@ public class CutRateController {
             summary = "Actualiza una tarifa de corte.",
             description = "Los cortes ya guardados en las OP conservan el valor con el que se calcularon."
     )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Tarifa de corte actualizada",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutRateResponse>> update(
@@ -114,6 +139,14 @@ public class CutRateController {
     @GetMapping("/list")
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "listCutRates", summary = "Listado paginado de tarifas de corte de la empresa.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Página de tarifas de corte",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateListSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<PageResponse<CutRateResponse>>> list(
@@ -135,6 +168,14 @@ public class CutRateController {
     @GetMapping("/get/{cutRateId}")
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "getCutRate", summary = "Detalle de una tarifa de corte.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Detalle de la tarifa de corte",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutRateResponse>> get(
@@ -155,6 +196,14 @@ public class CutRateController {
             summary = "Guarda completo un grupo de tramos (tipo de papel + empaque + rango de tamaños).",
             description = "Una transacción: empieza en 1 pliego, sin huecos y el último tramo sin límite. "
                     + "Los tramos quitados se inactivan o se eliminan (deleteRemoved); los usados en OP se inactivan.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Grupo de tramos guardado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateGroupSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutRateGroupResponse>> saveGroup(
@@ -173,6 +222,14 @@ public class CutRateController {
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "deleteCutRates",
             summary = "Elimina tramos de tarifa de corte; los usados en órdenes de producción se inactivan.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Tramos eliminados o inactivados",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateDeleteSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutRateDeleteResponse>> deleteRates(
@@ -188,6 +245,14 @@ public class CutRateController {
     @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('OPERADOR')")
     @Operation(operationId = "cutRateOptions",
             summary = "Fuentes del formulario: tipos de papel activos y empaques de Precios papel (solo lectura).")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Tipos de papel y empaques disponibles",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutRateOptionsSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutRateOptionsResponse>> options(
@@ -207,6 +272,14 @@ public class CutRateController {
     @Operation(operationId = "quoteCutRate",
             summary = "Probar tarifa: calcula el corte por tramos con el mismo cálculo del registro de Corte.",
             description = "Si no hay tarifa, responde found=false con el mensaje (no cobra 0).")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Cobro de corte calculado (found=false si no hay tarifa)",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CutChargeSuccessEnvelope.class)
+            )
+    )
     @ApiErrorResponses
     @ApiSecuredErrorResponses
     public ResponseEntity<ApiSuccessEnvelope<CutChargeResponse>> quote(

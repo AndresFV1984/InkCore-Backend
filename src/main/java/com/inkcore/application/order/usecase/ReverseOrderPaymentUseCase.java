@@ -81,6 +81,7 @@ public class ReverseOrderPaymentUseCase {
         reversion.setWithholdingRate(original.getWithholdingRate());
         reversion.setCertificateRef(original.getCertificateRef());
         reversion.setInvoiceId(original.getInvoiceId());
+        reversion.setReceiptNumber(original.getReceiptNumber());
         reversion.setPaidAt(now);
         reversion.setRegisteredBy(userId);
         reversion.setNotes(reason == null || reason.isBlank()

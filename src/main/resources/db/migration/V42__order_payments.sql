@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS indicolors.order_payments (
     order_payment_id      CHARACTER VARYING(64)       NOT NULL DEFAULT gen_random_uuid()::text,
     company_id            CHARACTER VARYING(64)       NOT NULL,
     payment_number        CHARACTER VARYING(32)       NOT NULL,
+    receipt_number        CHARACTER VARYING(32),
     production_order_id   CHARACTER VARYING(64)       NOT NULL,
     client_id             CHARACTER VARYING(64)       NOT NULL,
 
@@ -69,13 +70,17 @@ CREATE TABLE IF NOT EXISTS indicolors.order_payments (
     CONSTRAINT order_payments_withholding_rate_check
         CHECK (withholding_rate IS NULL OR withholding_rate >= 0),
     CONSTRAINT order_payments_payment_number_format_check
-        CHECK (payment_number ~ '^LIQ-[0-9]+$')
+        CHECK (payment_number ~ '^LIQ-[0-9]+$'),
+    CONSTRAINT order_payments_receipt_number_format_check
+        CHECK (receipt_number IS NULL OR receipt_number ~ '^RC-[0-9]+$')
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_payments_company_id ON indicolors.order_payments (company_id);
 CREATE INDEX IF NOT EXISTS idx_order_payments_order_time ON indicolors.order_payments (company_id, production_order_id, paid_at DESC);
 CREATE INDEX IF NOT EXISTS idx_order_payments_client_time ON indicolors.order_payments (company_id, client_id, paid_at DESC);
 CREATE INDEX IF NOT EXISTS idx_order_payments_payment_number ON indicolors.order_payments (company_id, payment_number);
+CREATE INDEX IF NOT EXISTS idx_order_payments_receipt_number ON indicolors.order_payments (company_id, receipt_number)
+    WHERE receipt_number IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_order_payments_invoice_id ON indicolors.order_payments (company_id, invoice_id)
     WHERE invoice_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_order_payments_reversed_once
@@ -90,6 +95,9 @@ COMMENT ON COLUMN indicolors.order_payments.company_id IS 'Identificador de la e
 COMMENT ON COLUMN indicolors.order_payments.payment_number IS
     'Consecutivo corto por compaÃ±Ã­a (LIQ-{n}), generado por el backend. '
     'Serie distinta de abonos_number (ABN-{n}) del agregado.';
+COMMENT ON COLUMN indicolors.order_payments.receipt_number IS
+    'Recibo de caja (RC-{n}) que agrupa las liquidaciones de un mismo pago del cliente repartido entre '
+    'varias CxC. NULL = liquidación registrada desde una sola OP. Las reversiones copian el RC del original.';
 COMMENT ON COLUMN indicolors.order_payments.production_order_id IS 'Orden de ProducciÃ³n contra la que se liquida';
 COMMENT ON COLUMN indicolors.order_payments.client_id IS 'Cliente snapshot desde production_orders.client_id';
 COMMENT ON COLUMN indicolors.order_payments.payment_type IS

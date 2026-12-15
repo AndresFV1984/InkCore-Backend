@@ -22,6 +22,11 @@ public interface JpaOrderPaymentApplicationRepository
             String status
     );
 
+    List<OrderPaymentApplicationEntity> findAllByCompanyIdAndCxcDocumentIdOrderByAppliedAtAscCreatedAtAsc(
+            String companyId,
+            String cxcDocumentId
+    );
+
     List<OrderPaymentApplicationEntity>
     findAllByCompanyIdAndProductionOrderIdAndCxcDocumentIdIsNullAndStatusOrderByAppliedAtAsc(
             String companyId,

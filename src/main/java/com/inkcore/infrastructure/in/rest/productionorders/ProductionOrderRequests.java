@@ -532,7 +532,11 @@ public final class ProductionOrderRequests {
             BigDecimal pantoneRateGripperFlipPrice,
             BigDecimal pantoneRateSquareFlipPrice,
             BigDecimal pantoneCalculatedThousands,
-            BigDecimal pantonePrintingPrice
+            BigDecimal pantonePrintingPrice,
+            @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Color básico (printing_thousand_rates)")
+            String printingThousandRateId,
+            @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Pantone")
+            String pantonePrintingThousandRateId
     ) {
     }
 
@@ -615,7 +619,11 @@ public final class ProductionOrderRequests {
             BigDecimal calculatedPrice,
             BigDecimal chargedPrice,
             Boolean positive,
-            Boolean cliche
+            Boolean cliche,
+            @Schema(allowableValues = {"CM2", "THOUSAND"}, description = "CM2 (default) = área × valor cm²; THOUSAND = Tarifas por millar")
+            String pricingMode,
+            @Schema(description = "Primer tramo de la tarifa por millar usada (THOUSAND)")
+            String thousandRateId
     ) {
     }
 
