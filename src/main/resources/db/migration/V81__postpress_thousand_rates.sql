@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS indicolors.postpress_thousand_rates (
     units_from                 INTEGER                     NOT NULL DEFAULT 1,
     units_to                   INTEGER,
     value_per_thousand         NUMERIC(12,2)               NOT NULL,
+    preferred                  BOOLEAN                     NOT NULL DEFAULT FALSE,
     state                      BOOLEAN                     NOT NULL DEFAULT TRUE,
     creation_date              DATE                        NOT NULL DEFAULT CURRENT_DATE,
     updated_at                 TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
@@ -29,7 +30,7 @@ CREATE INDEX IF NOT EXISTS idx_postpress_thousand_rates_company_type ON indicolo
 CREATE INDEX IF NOT EXISTS idx_postpress_thousand_rates_group ON indicolors.postpress_thousand_rates (rate_group_id);
 CREATE INDEX IF NOT EXISTS idx_postpress_thousand_rates_catalog_item ON indicolors.postpress_thousand_rates (catalog_item_id);
 
-COMMENT ON TABLE indicolors.postpress_thousand_rates IS 'Tarifas por millar de Terminados y Acabados por tramos de tamaños buenos. Una tarifa activa por ítem (y una genérica) por tipo; se valida en el API';
+COMMENT ON TABLE indicolors.postpress_thousand_rates IS 'Tarifas por millar de Terminados y Acabados por tramos de tamaños buenos. Varias tarifas activas por ítem (o genéricas) por tipo; una preferida por ítem (o por las genéricas); se valida en el API';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.postpress_thousand_rate_id IS 'Identificador único del tramo';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.rate_group_id IS 'Tarifa (grupo de tramos) a la que pertenece el tramo';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.company_id IS 'Compañía dueña de la tarifa';
@@ -39,6 +40,7 @@ COMMENT ON COLUMN indicolors.postpress_thousand_rates.name IS 'Nombre de la tari
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.units_from IS 'Tramo: tamaños buenos desde (inclusive)';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.units_to IS 'Tramo: tamaños buenos hasta (inclusive). NULL = sin límite';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.value_per_thousand IS 'Valor por millar (COP) del tramo; el del primer tramo también es el cobro mínimo (1 millar)';
+COMMENT ON COLUMN indicolors.postpress_thousand_rates.preferred IS 'Tarifa preferida de su ítem (o de las genéricas) en su tipo; se usa por defecto en la OP. Una inactiva no puede ser preferida';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.state IS 'True=Activo, False=Inactivo';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.creation_date IS 'Fecha de registro del tramo';
 COMMENT ON COLUMN indicolors.postpress_thousand_rates.updated_at IS 'Fecha y hora de la última actualización';

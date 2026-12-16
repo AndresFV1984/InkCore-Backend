@@ -13,6 +13,7 @@ import org.springframework.data.domain.Persistable;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -39,6 +40,14 @@ public class ProductionOrderPrintEntryEntity implements Persistable<String> {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "shots_inks", nullable = false)
     private List<String> shotsInks;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "shots_disabled_slots", nullable = false)
+    private List<Integer> shotsDisabledSlots = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "reverse_disabled_slots", nullable = false)
+    private List<Integer> reverseDisabledSlots = new ArrayList<>();
 
     @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "reverse_ink_count", nullable = false)
@@ -160,6 +169,22 @@ public class ProductionOrderPrintEntryEntity implements Persistable<String> {
 
     public void setShotsInkCount(int shotsInkCount) {
         this.shotsInkCount = shotsInkCount;
+    }
+
+    public List<Integer> getShotsDisabledSlots() {
+        return shotsDisabledSlots;
+    }
+
+    public void setShotsDisabledSlots(List<Integer> shotsDisabledSlots) {
+        this.shotsDisabledSlots = shotsDisabledSlots == null ? new ArrayList<>() : shotsDisabledSlots;
+    }
+
+    public List<Integer> getReverseDisabledSlots() {
+        return reverseDisabledSlots;
+    }
+
+    public void setReverseDisabledSlots(List<Integer> reverseDisabledSlots) {
+        this.reverseDisabledSlots = reverseDisabledSlots == null ? new ArrayList<>() : reverseDisabledSlots;
     }
 
     public List<String> getShotsInks() {

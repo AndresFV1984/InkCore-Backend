@@ -229,6 +229,9 @@ public class UpdateProductionOrderPrintingUseCase {
             entry.setShotsInks(shotsInks);
             entry.setReverseInkCount(reverse);
             entry.setReverseInks(reverseInks);
+            // Con volteo: colores deshabilitados por lado (la cantidad de colores no cambia).
+            entry.setShotsDisabledSlots(sanitizeDisabledSlots(input.shotsDisabledSlots(), shots));
+            entry.setReverseDisabledSlots(sanitizeDisabledSlots(input.reverseDisabledSlots(), reverse));
             entry.setBasicFlipType(FlipType.fromValue(input.basicFlipType()));
             entry.setPantoneFlipType(pantoneFlip);
             entry.setClientSuppliesPantoneInk(input.clientSuppliesPantoneInk());
@@ -264,6 +267,19 @@ public class UpdateProductionOrderPrintingUseCase {
             entries.add(entry);
         }
         return entries;
+    }
+
+    /** Posiciones válidas (0..count-1), sin repetir y ordenadas. */
+    private static List<Integer> sanitizeDisabledSlots(List<Integer> slots, int count) {
+        if (slots == null || slots.isEmpty()) {
+            return List.of();
+        }
+        return slots.stream()
+                .filter(Objects::nonNull)
+                .filter(slot -> slot >= 0 && slot < count)
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     private void applyThousandRate(

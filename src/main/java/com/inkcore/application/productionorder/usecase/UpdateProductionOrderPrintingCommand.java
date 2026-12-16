@@ -53,7 +53,9 @@ public record UpdateProductionOrderPrintingCommand(
             BigDecimal pantoneCalculatedThousands,
             BigDecimal pantonePrintingPrice,
             String printingThousandRateId,
-            String pantonePrintingThousandRateId
+            String pantonePrintingThousandRateId,
+            List<Integer> shotsDisabledSlots,
+            List<Integer> reverseDisabledSlots
     ) {
     }
 }

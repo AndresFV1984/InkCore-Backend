@@ -419,7 +419,9 @@ final class ProductionOrderSwaggerExamples {
                       "reverseInks": [],
                       "basicFlipType": "no-flip",
                       "basicThousandRateId": "thousand-rate-seed-001",
-                      "pantoneFlipType": "no-flip"
+                      "pantoneFlipType": "no-flip",
+                      "printingThousandRateId": "printing-thousand-rate-seed-001",
+                      "pantonePrintingThousandRateId": null
                     }
                   ]
                 }
@@ -487,7 +489,9 @@ final class ProductionOrderSwaggerExamples {
                       "catalogItemId": "finish-seed-001",
                       "source": "catalog",
                       "areaFactor": 1.0,
-                      "goodSizes": 250
+                      "goodSizes": 250,
+                      "pricingMode": "CM2",
+                      "thousandRateId": null
                     }
                   ]
                 }

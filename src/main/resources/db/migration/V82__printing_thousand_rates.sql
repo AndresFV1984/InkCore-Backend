@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS indicolors.printing_thousand_rates (
     units_from                INTEGER                     NOT NULL DEFAULT 1,
     units_to                  INTEGER,
     value_per_thousand        NUMERIC(12,2)               NOT NULL,
+    preferred                 BOOLEAN                     NOT NULL DEFAULT FALSE,
     state                     BOOLEAN                     NOT NULL DEFAULT TRUE,
     creation_date             DATE                        NOT NULL DEFAULT CURRENT_DATE,
     updated_at                TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
@@ -40,6 +41,7 @@ COMMENT ON COLUMN indicolors.printing_thousand_rates.name IS 'Nombre de la tarif
 COMMENT ON COLUMN indicolors.printing_thousand_rates.units_from IS 'Tramo: hojas impresas desde (inclusive)';
 COMMENT ON COLUMN indicolors.printing_thousand_rates.units_to IS 'Tramo: hojas impresas hasta (inclusive). NULL = sin límite';
 COMMENT ON COLUMN indicolors.printing_thousand_rates.value_per_thousand IS 'Valor por millar (COP) del tramo; el del primer tramo también es el cobro mínimo (1 millar)';
+COMMENT ON COLUMN indicolors.printing_thousand_rates.preferred IS 'Tarifa preferida de su tipo de tinta (todos sus volteos); una inactiva no puede ser preferida';
 COMMENT ON COLUMN indicolors.printing_thousand_rates.state IS 'True=Activo, False=Inactivo';
 COMMENT ON COLUMN indicolors.printing_thousand_rates.creation_date IS 'Fecha de registro del tramo';
 COMMENT ON COLUMN indicolors.printing_thousand_rates.updated_at IS 'Fecha y hora de la última actualización';
@@ -47,14 +49,14 @@ COMMENT ON COLUMN indicolors.printing_thousand_rates.updated_at IS 'Fecha y hora
 GRANT ALL PRIVILEGES ON TABLE indicolors.printing_thousand_rates TO indicolors_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE indicolors.printing_thousand_rates TO indicolors_app;
 
--- Tarifa usada en cada registro tiro/retiro de Impresión (primer tramo del grupo).
-ALTER TABLE indicolors.production_order_print_entries
-    ADD COLUMN IF NOT EXISTS printing_thousand_rate_id CHARACTER VARYING(64);
+-- FKs tardías: production_order_print_entries (V33) ya tiene las columnas; aquí solo se enlazan.
 ALTER TABLE indicolors.production_order_print_entries
     DROP CONSTRAINT IF EXISTS production_order_print_entries_printing_rate_fk;
 ALTER TABLE indicolors.production_order_print_entries
     ADD CONSTRAINT production_order_print_entries_printing_rate_fk
         FOREIGN KEY (printing_thousand_rate_id) REFERENCES indicolors.printing_thousand_rates (printing_thousand_rate_id);
-CREATE INDEX IF NOT EXISTS idx_production_order_print_entries_printing_rate
-    ON indicolors.production_order_print_entries (printing_thousand_rate_id);
-COMMENT ON COLUMN indicolors.production_order_print_entries.printing_thousand_rate_id IS 'Primer tramo de la tarifa por millar de Impresión usada (FK printing_thousand_rates)';
+ALTER TABLE indicolors.production_order_print_entries
+    DROP CONSTRAINT IF EXISTS production_order_print_entries_pantone_printing_rate_fk;
+ALTER TABLE indicolors.production_order_print_entries
+    ADD CONSTRAINT production_order_print_entries_pantone_printing_rate_fk
+        FOREIGN KEY (pantone_printing_thousand_rate_id) REFERENCES indicolors.printing_thousand_rates (printing_thousand_rate_id);

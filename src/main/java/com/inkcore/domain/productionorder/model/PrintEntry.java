@@ -80,6 +80,27 @@ public final class PrintEntry {
         this.shotsInkCount = shotsInkCount;
     }
 
+    /** Con volteo: posiciones (desde 0) de los colores de tiro deshabilitados en esta OP (no cambia la cantidad de tintas). */
+    private List<Integer> shotsDisabledSlots = new ArrayList<>();
+    /** Con volteo: posiciones (desde 0) de los colores de retiro deshabilitados en esta OP (no cambia la cantidad de tintas). */
+    private List<Integer> reverseDisabledSlots = new ArrayList<>();
+
+    public List<Integer> getShotsDisabledSlots() {
+        return shotsDisabledSlots;
+    }
+
+    public void setShotsDisabledSlots(List<Integer> slots) {
+        this.shotsDisabledSlots = slots == null ? new ArrayList<>() : new ArrayList<>(slots);
+    }
+
+    public List<Integer> getReverseDisabledSlots() {
+        return reverseDisabledSlots;
+    }
+
+    public void setReverseDisabledSlots(List<Integer> slots) {
+        this.reverseDisabledSlots = slots == null ? new ArrayList<>() : new ArrayList<>(slots);
+    }
+
     public List<String> getShotsInks() {
         return shotsInks;
     }

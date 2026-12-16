@@ -181,7 +181,8 @@ public final class ProductionOrderCalculator {
 
     /**
      * Sin volteo los colores de la plancha van todos en un lado (tiro + retiro = colores). Con volteo la hoja
-     * vuelve a pasar con la misma plancha: tiro y retiro llevan cada uno los colores de la plancha.
+     * vuelve a pasar con la misma plancha: tiro y retiro llevan cada uno los colores de la plancha (los que no
+     * se imprimen en la OP se deshabilitan, sin cambiar la cantidad).
      */
     public static boolean inkCountsMatchColors(int shotsInkCount, int reverseInkCount, String colors,
                                                boolean withFlip) {

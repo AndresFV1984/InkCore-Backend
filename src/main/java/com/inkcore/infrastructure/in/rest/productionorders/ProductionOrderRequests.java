@@ -536,7 +536,11 @@ public final class ProductionOrderRequests {
             @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Color básico (printing_thousand_rates)")
             String printingThousandRateId,
             @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Pantone")
-            String pantonePrintingThousandRateId
+            String pantonePrintingThousandRateId,
+            @Schema(description = "Con volteo: posiciones (desde 0) de los colores de tiro deshabilitados en esta OP")
+            List<Integer> shotsDisabledSlots,
+            @Schema(description = "Con volteo: posiciones (desde 0) de los colores de retiro deshabilitados en esta OP")
+            List<Integer> reverseDisabledSlots
     ) {
     }
 

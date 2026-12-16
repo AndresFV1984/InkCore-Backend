@@ -1419,7 +1419,9 @@ public class ProductionOrderController {
                 e.pantoneRatePrice(), e.pantoneRateGripperFlipPrice(), e.pantoneRateSquareFlipPrice(),
                 e.pantoneCalculatedThousands(), e.pantonePrintingPrice(),
                 e.printingThousandRateId(),
-                e.pantonePrintingThousandRateId()
+                e.pantonePrintingThousandRateId(),
+                e.shotsDisabledSlots(),
+                e.reverseDisabledSlots()
         );
     }
 

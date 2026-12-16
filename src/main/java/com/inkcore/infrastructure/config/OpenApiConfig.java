@@ -33,7 +33,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("InkCore API")
                         .description("")
-                        .version("0.0.91")
+                        .version("0.0.92")
                         .contact(new Contact().name("InkCore").email("admin@indicolors.com")))
                 .servers(List.of(
                         new Server().url(basePath).description("Context path local")
@@ -65,7 +65,12 @@ public class OpenApiConfig {
                         new Tag().name("Tarifas por millar").description("Catálogo de tarifas por millar"),
                         new Tag().name("Tarifas por millar postprensa").description(
                                 "Tarifas por millar de Terminados y Acabados: tramos de tamaños buenos con valor por "
-                                        + "millar (cobro acumulado), por ítem del catálogo o genéricas (catalogItemId null)."),
+                                        + "millar (cobro acumulado), por ítem del catálogo o genéricas (catalogItemId null). "
+                                        + "Varias activas por ítem; una preferida (preferred) que la OP usa por defecto."),
+                        new Tag().name("Tarifas por millar de impresión").description(
+                                "Tarifas por millar de Impresión por tipo de tinta (BASIC|PANTONE) y volteo: tramos de "
+                                        + "hojas impresas (cobro acumulado). Una preferida por tipo de tinta. En la OP, "
+                                        + "printingThousandRateId (Color básico) y pantonePrintingThousandRateId (Pantone)."),
                         new Tag().name("Máquinas").description(
                                 "Catálogo por fase/CPC: preferred, setupMinutes, inkZones/usableWidthMm "
                                         + "(obligatorios si impresion-preajuste) y costo/hora"),

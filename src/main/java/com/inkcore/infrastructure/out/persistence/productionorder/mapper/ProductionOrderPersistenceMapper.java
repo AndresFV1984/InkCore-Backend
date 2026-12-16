@@ -575,6 +575,8 @@ public class ProductionOrderPersistenceMapper {
         entry.setShotsInks(entity.getShotsInks());
         entry.setReverseInkCount(entity.getReverseInkCount());
         entry.setReverseInks(entity.getReverseInks());
+        entry.setShotsDisabledSlots(entity.getShotsDisabledSlots());
+        entry.setReverseDisabledSlots(entity.getReverseDisabledSlots());
         entry.setBasicFlipType(FlipType.fromValue(entity.getBasicFlipType()));
         entry.setBasicThousandRateId(entity.getBasicThousandRateId());
         entry.setPrintingThousandRateId(entity.getPrintingThousandRateId());
@@ -607,6 +609,8 @@ public class ProductionOrderPersistenceMapper {
         entity.setShotsInks(new ArrayList<>(entry.getShotsInks()));
         entity.setReverseInkCount(entry.getReverseInkCount());
         entity.setReverseInks(new ArrayList<>(entry.getReverseInks()));
+        entity.setShotsDisabledSlots(new ArrayList<>(entry.getShotsDisabledSlots()));
+        entity.setReverseDisabledSlots(new ArrayList<>(entry.getReverseDisabledSlots()));
         entity.setBasicFlipType(FlipType.toValue(entry.getBasicFlipType()));
         entity.setBasicThousandRateId(entry.getBasicThousandRateId());
         entity.setPrintingThousandRateId(entry.getPrintingThousandRateId());

@@ -849,7 +849,11 @@ public record ProductionOrderResponse(
             @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Color básico")
             String printingThousandRateId,
             @Schema(description = "Primer tramo de la tarifa por millar de Impresión usada para Pantone")
-            String pantonePrintingThousandRateId
+            String pantonePrintingThousandRateId,
+            @Schema(description = "Con volteo: posiciones (desde 0) de los colores de tiro deshabilitados en esta OP")
+            List<Integer> shotsDisabledSlots,
+            @Schema(description = "Con volteo: posiciones (desde 0) de los colores de retiro deshabilitados en esta OP")
+            List<Integer> reverseDisabledSlots
     ) {
         static PrintEntryResponse from(PrintEntry e) {
             return new PrintEntryResponse(
@@ -877,7 +881,9 @@ public record ProductionOrderResponse(
                     e.getPantoneCalculatedThousands(),
                     e.getPantonePrintingPrice(),
                     e.getPrintingThousandRateId(),
-                    e.getPantonePrintingThousandRateId()
+                    e.getPantonePrintingThousandRateId(),
+                    e.getShotsDisabledSlots(),
+                    e.getReverseDisabledSlots()
             );
         }
     }
